@@ -16,10 +16,12 @@ const socialIcons = {
   linkedin: Linkedin, whatsapp: MessageCircle, bluesky: Cloud, snapchat: Ghost, twitch: Twitch, other: Link2,
 } satisfies Record<SocialChannel, LucideIcon>;
 
-export function BuildingPageHeader({ name, recordLabel, building, website, socialLinks = [], facts, children, edit }: {
+export function BuildingPageHeader({ name, recordLabel, building, photoUrl, buildingAddress, website, socialLinks = [], facts, children, edit }: {
   name: string;
   recordLabel: "Unit" | "Organization";
   building?: Building;
+  photoUrl?: string | null;
+  buildingAddress?: string | null;
   website: string | null;
   socialLinks?: SocialLink[];
   facts: ReactNode;
@@ -29,8 +31,8 @@ export function BuildingPageHeader({ name, recordLabel, building, website, socia
   const [showPhoto, setShowPhoto] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const cover = useRef<HTMLButtonElement>(null);
-  const photo = building?.photo_path ? buildingPhotoUrl(building) : null;
-  const address = building ? formatBuildingAddress(building) : null;
+  const photo = building?.photo_path ? buildingPhotoUrl(building) : photoUrl;
+  const address = building ? formatBuildingAddress(building) : buildingAddress;
   const channelTotals = new Map<SocialChannel, number>();
   const channelIndexes = new Map<SocialChannel, number>();
   for (const { channel } of socialLinks) {

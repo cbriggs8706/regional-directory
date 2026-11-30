@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RouteLink } from "./route-navigation";
-import { Building2, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, Search, X } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, ChevronsDown, ChevronsUp, Handshake, Search, X } from "lucide-react";
 import { hasSacramentMeeting, unitLineage, unitNameWithType, type Building, type Directory, type Language, type Unit } from "../lib/directory";
+import { isNonEnglishLanguage } from "../lib/language-colors";
 import { organizationLeaderSubtitles, type DirectoryOrganization, type OrganizationDirectory } from "../lib/organizations";
 import { unitLeaderSubtitles } from "../lib/standard-callings";
-import { UnitLanguageBadges } from "./unit-facts";
+import { MeetingTimesStatus, SacramentTimeBadge, UnitLanguageBadges } from "./unit-facts";
 import { BuildingThumbnailCard } from "./building-thumbnail-card";
 import { CongregationCard } from "./congregation-card";
+import { InterfaithStakeSection } from "./interfaith-stake-section";
+import { interfaithHref, type InterfaithIndex, type InterfaithUnitSummary } from "../lib/interfaith";
 
 const nonEnglishOnlyStorageKey = "regional-directory:units:non-english-only";
 const browserStateKey = "regionalDirectoryUnits";
@@ -22,12 +25,15 @@ type BrowseState = {
 
 type UnitTreeProps = {
   childrenByParent: Map<string, Unit[]>;
+  interfaithByStake: Map<string, InterfaithUnitSummary[]>;
+  interfaithIndex: InterfaithIndex | null;
   organizationsByUnit: Map<string, DirectoryOrganization[]>;
   organizationLeaderSubtitles: Map<string, string>;
   buildingsById: Map<string, Building>;
   languagesById: Map<string, Language>;
   leaderSubtitles: Map<string, string>;
   congregationCounts: Map<string, number>;
+  currentYear: number;
   isExpanded: (unitId: string) => boolean;
   toggleExpanded: (unitId: string) => void;
   rememberNavigation: (unitId: string) => void;
@@ -63,16 +69,18 @@ function UnitNode({ unit, ...tree }: UnitTreeProps & { unit: Unit }) {
   if (hasSacramentMeeting(unit.kind)) {
     return <li>
       <CongregationCard unit={unit} building={tree.buildingsById.get(unit.building_id ?? "")}
-        languagesById={tree.languagesById} leaderSubtitle={leaderSubtitle} id={browseLinkId(unit.id)} onNavigate={openDetails} />
+        languagesById={tree.languagesById} currentYear={tree.currentYear} leaderSubtitle={leaderSubtitle}
+        showSacramentTime id={browseLinkId(unit.id)} onNavigate={openDetails} />
     </li>;
   }
 
   const children = tree.childrenByParent.get(unit.id) ?? [];
   const organizations = tree.organizationsByUnit.get(unit.id) ?? [];
-  const hasChildren = children.length > 0 || organizations.length > 0;
+  const isStake = unit.kind === "stake";
+  const interfaith = isStake ? tree.interfaithIndex : null;
+  const hasChildren = children.length > 0 || organizations.length > 0 || Boolean(interfaith);
   const expanded = hasChildren && tree.isExpanded(unit.id);
   const childListId = `unit-children-${unit.id}`;
-  const isStake = unit.kind === "stake";
   const viewLabel = isStake ? "View stake" : "View council";
   const subunitCount = tree.congregationCounts.get(unit.id) ?? 0;
   const childLabels = [
@@ -111,16 +119,22 @@ function UnitNode({ unit, ...tree }: UnitTreeProps & { unit: Unit }) {
           {organizations.map((organization) => <OrganizationNode key={organization.id} organization={organization}
             tree={tree} councilId={unit.kind === "council" ? unit.id : undefined} />)}
         </ul>}
+        {expanded && interfaith && <div className="interfaith-stake-tree">
+          <InterfaithStakeSection stakeName={name} units={tree.interfaithByStake.get(unit.id) ?? []}
+            error={interfaith.error} onNavigate={tree.rememberNavigation} />
+        </div>}
       </div>
     </li>
   );
 }
 
-export function UnitsView({ directory, browseUnitId, organizationDirectory, councilScope }: {
+export function UnitsView({ directory, browseUnitId, organizationDirectory, councilScope, currentYear, interfaithIndex }: {
   directory: Directory;
   organizationDirectory: OrganizationDirectory;
   browseUnitId: string;
   councilScope: boolean;
+  currentYear: number;
+  interfaithIndex: InterfaithIndex | null;
 }) {
   const { units, buildings, languages } = directory;
   const { organizations } = organizationDirectory;
@@ -133,6 +147,12 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
   const regions: Unit[] = [];
   const childrenByParent = new Map<string, Unit[]>();
   const organizationsByUnit = new Map<string, DirectoryOrganization[]>();
+  const interfaithByStake = new Map<string, InterfaithUnitSummary[]>();
+  for (const unit of interfaithIndex?.units ?? []) {
+    const stakeUnits = interfaithByStake.get(unit.stake_id) ?? [];
+    stakeUnits.push(unit);
+    interfaithByStake.set(unit.stake_id, stakeUnits);
+  }
   const congregationCounts = new Map<string, number>();
   const leaderSubtitles = unitLeaderSubtitles(directory);
   const languagesById = new Map(languages.map((language) => [language.id, language]));
@@ -179,8 +199,7 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
   }
 
   function isNonEnglish(languageId: string | null) {
-    const name = languageId ? languagesById.get(languageId)?.name.trim().toLowerCase() : undefined;
-    return Boolean(name && name !== "english");
+    return isNonEnglishLanguage(languagesById.get(languageId ?? ""));
   }
 
   const matchingPaths = new Set<string>();
@@ -245,7 +264,7 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
   const regionOrganizations = region ? organizationsByUnit.get(region.id) ?? [] : [];
   const expandedByDefault = (unitId: string) => nonEnglishOnly || browsePath.has(unitId);
   const tree: UnitTreeProps = {
-    childrenByParent, organizationsByUnit, buildingsById, languagesById, leaderSubtitles, congregationCounts,
+    childrenByParent, interfaithByStake, interfaithIndex: nonEnglishOnly ? null : interfaithIndex, organizationsByUnit, buildingsById, languagesById, leaderSubtitles, congregationCounts, currentYear,
     organizationLeaderSubtitles: organizationLeaderSubtitles(organizationDirectory, directory.contacts),
     isExpanded: (unitId) => expandedUnits.get(unitId) ?? expandedByDefault(unitId),
     toggleExpanded: (unitId) => setExpandedUnits((current) =>
@@ -257,7 +276,8 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
   };
 
   const expandableUnits = councils.flatMap((council) => [council, ...(childrenByParent.get(council.id) ?? [])])
-    .filter((unit) => childrenByParent.has(unit.id) || organizationsByUnit.has(unit.id));
+    .filter((unit) => childrenByParent.has(unit.id) || organizationsByUnit.has(unit.id)
+      || (unit.kind === "stake" && tree.interfaithIndex));
   const allExpanded = expandableUnits.every(({ id }) => tree.isExpanded(id));
 
   function toggleAll() {
@@ -269,7 +289,7 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
   }
 
   const query = search.trim().toLocaleLowerCase();
-  const matches = new Map<string, Unit | DirectoryOrganization>();
+  const matches = new Map<string, Unit | DirectoryOrganization | InterfaithUnitSummary>();
   function searchOrganizations(organizations: DirectoryOrganization[]) {
     for (const organization of organizations) {
       if (`${organization.name} ${organization.type}`.toLocaleLowerCase().includes(query)) {
@@ -287,6 +307,11 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
       visited.add(unit.id);
       if (unitNameWithType(unit).toLocaleLowerCase().includes(query)) matches.set(unit.id, unit);
       searchOrganizations(organizationsByUnit.get(unit.id) ?? []);
+      if (tree.interfaithIndex) {
+        for (const entry of interfaithByStake.get(unit.id) ?? []) {
+          if (`${entry.name} Interfaith`.toLocaleLowerCase().includes(query)) matches.set(entry.id, entry);
+        }
+      }
       remaining.push(...(childrenByParent.get(unit.id) ?? []));
     }
   }
@@ -339,6 +364,19 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
         <p className="muted" role="status">{searchResults.length === 0 ? "No matches" : `${searchResults.length} ${searchResults.length === 1 ? "match" : "matches"}`}</p>
         {searchResults.length > 0 && <ul aria-label="Unit and organization search results">
           {searchResults.map((unit) => {
+            if ("stake_id" in unit) {
+              const stake = unitsById.get(unit.stake_id);
+              return <li key={unit.id}>
+                <RouteLink id={browseLinkId(unit.id)} href={interfaithHref(unit)} className="unit-card interfaith-unit-link"
+                  onNavigate={() => tree.rememberNavigation(unit.id)}>
+                  <Handshake size={19} aria-hidden />
+                  <span className="unit-node-title"><strong>{unit.name}</strong>
+                    <small>Interfaith{stake && ` · ${unitNameWithType(stake)}`}</small>
+                  </span>
+                  <ChevronRight size={18} aria-hidden />
+                </RouteLink>
+              </li>;
+            }
             if (!("kind" in unit)) return <OrganizationNode key={unit.id} organization={unit}
               agent={unitsById.get(unit.agent_id)} tree={tree} />;
             const parent = unitsById.get(unit.parent_id ?? "");
@@ -353,6 +391,10 @@ export function UnitsView({ directory, browseUnitId, organizationDirectory, coun
                   </span>
                   {leaderSubtitle && <small>{leaderSubtitle}</small>}
                   {parent && <small>{unitNameWithType(parent)}</small>}
+                  {hasSacramentMeeting(unit.kind) && <>
+                    <SacramentTimeBadge unit={unit} />
+                    <MeetingTimesStatus confirmedYear={unit.meeting_times_confirmed_year} year={currentYear} />
+                  </>}
                 </span>
                 <ChevronRight size={18} aria-hidden />
               </RouteLink>

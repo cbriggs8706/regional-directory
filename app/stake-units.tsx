@@ -4,8 +4,8 @@ import { AddressLink } from "./address-link";
 import { CongregationCard } from "./congregation-card";
 import { UnitSectionHeading } from "./unit-section-heading";
 
-export function StakeUnits({ stake, directory, languagesById }: {
-  stake: Unit; directory: Directory; languagesById: Map<string, Language>;
+export function StakeUnits({ stake, directory, languagesById, currentYear }: {
+  stake: Unit; directory: Directory; languagesById: Map<string, Language>; currentYear: number;
 }) {
   const { units, buildings } = directory;
   const leaders = unitLeaderSubtitles(directory);
@@ -33,7 +33,7 @@ export function StakeUnits({ stake, directory, languagesById }: {
               <h3 className="stake-unit-building">{building ? <AddressLink address={address} /> : address}</h3>
               <ul className="child-unit-grid congregation-grid" aria-label={address}>
                 {members.map((unit) => <li key={unit.id}>
-                  <CongregationCard unit={unit} building={building} languagesById={languagesById} leaderSubtitle={leaders.get(unit.id)} />
+                  <CongregationCard unit={unit} building={building} languagesById={languagesById} currentYear={currentYear} leaderSubtitle={leaders.get(unit.id)} />
                 </li>)}
               </ul>
             </div>

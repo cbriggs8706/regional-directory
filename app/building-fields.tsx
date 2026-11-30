@@ -12,7 +12,6 @@ import { saveBuilding } from "./actions";
 import { Modal } from "./modal";
 
 export function BuildingFields({ building, units }: { building?: Building; units: Unit[] }) {
-  const photoHelp = useId();
   const unitsById = new Map(units.map((unit) => [unit.id, unit]));
   const stakes = units.filter((unit) => unit.kind === "stake")
     .map((unit) => ({ unit, path: unitPath(unit, unitsById) }))
@@ -42,12 +41,19 @@ export function BuildingFields({ building, units }: { building?: Building; units
           <option key={unit.id} value={unit.id}>{unitPath(unit, unitsById, "dropdown")}</option>)}
       </select>
     </label>
-    {building?.photo_path && <Image className="building-photo-preview" src={buildingPhotoUrl(building)}
+    <BuildingPhotoField photoUrl={building?.photo_path ? buildingPhotoUrl(building) : null} />
+  </>;
+}
+
+export function BuildingPhotoField({ photoUrl }: { photoUrl: string | null }) {
+  const photoHelp = useId();
+  return <>
+    {photoUrl && <Image className="building-photo-preview" src={photoUrl}
       width={480} height={240} alt="Current building picture" unoptimized />}
-    <label>{building?.photo_path ? "Replace picture" : "Building picture"} <span className="optional">optional</span>
+    <label>{photoUrl ? "Replace picture" : "Building picture"} <span className="optional">optional</span>
       <input name="photo" type="file" accept={Object.keys(buildingPhotoTypes).join(",")} aria-describedby={photoHelp} />
       <span className="field-help" id={photoHelp}>
-        {building?.photo_path ? "" : "You can add a picture later. "}JPEG, PNG, or WebP up to 4 MB.
+        {photoUrl ? "" : "You can add a picture later. "}JPEG, PNG, or WebP up to 4 MB.
       </span>
     </label>
   </>;

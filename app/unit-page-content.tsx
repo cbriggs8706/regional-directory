@@ -1,35 +1,41 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RouteLink } from "./route-navigation";
-import { BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight, ChartLine, Clock3, History, Upload, UserPlus } from "lucide-react";
+import { BookOpen, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight, ChartLine, Clock3, Handshake, History, Upload, UserPlus } from "lucide-react";
 import { abbreviatedUnitName, hasSacramentMeeting, unitFacebookUrls, unitLabels, unitLineage, unitNameWithType, type Directory, type Unit } from "../lib/directory";
 import { scopeWards } from "../lib/family-history";
 import { isOrganizationAgent, type OrganizationDirectory } from "../lib/organizations";
+import { getUnitCallings } from "../lib/unit-callings";
 import { todayInVisitZone } from "../lib/visits";
 import type { UnitDetailLoad } from "./directory-page";
 import type { EditorState } from "./editor";
 import { AddMenu } from "./add-menu";
+import { InterfaithUnitEditor } from "./interfaith-editor";
+import { interfaithHref, interfaithPhotoUrl, type InterfaithIndex } from "../lib/interfaith";
 import { BuildingPageHeader } from "./building-page-header";
+import { BuildingThumbnailCard } from "./building-thumbnail-card";
 import { FocusPeople } from "./focus-people";
 import { FamilyHistoryDashboard } from "./family-history-dashboard";
 import { GetInvolvedReports } from "./get-involved-reports";
 import { OrganizationList } from "./organizations-view";
 import { PageSectionTabs, usePageSection } from "./page-section-tabs";
 import { PendingContent, SectionSkeleton } from "./pending-content";
+import { UnitCallingChecklist } from "./unit-calling-checklist";
 import { UnitCallings } from "./unit-callings";
 import { UnitEvents } from "./unit-events";
 import { UnitFacts } from "./unit-facts";
 import { UnitJournal } from "./unit-journal";
 import { UnitSectionHeading } from "./unit-section-heading";
+import { UnitTfhCouncil } from "./unit-tfh-council";
 import { StakeUnits } from "./stake-units";
 import { VisitEditor, type VisitEditorEntry } from "./visit-editor";
 import { UnitPlans } from "./unit-plans";
 
-const unitSections = ["overview", "reports", "get-involved", "units", "callings", "focus", "stewardships"] as const;
+const unitSections = ["overview", "reports", "get-involved", "units", "callings", "focus", "stewardships", "interfaith"] as const;
 const defaultSection = unitSections[0];
 
-export function UnitPageContent({ unit, directory, edit, data, currentMonth, userId, addHost, admin, preview, organizationDirectory }: {
+export function UnitPageContent({ unit, directory, edit, data, currentMonth, userId, addHost, admin, preview, organizationDirectory, interfaithIndex }: {
   unit: Unit;
   directory: Directory;
   edit: (state: EditorState) => void;
@@ -40,9 +46,11 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
   preview: boolean;
   addHost: HTMLElement | null;
   organizationDirectory: OrganizationDirectory;
+  interfaithIndex: InterfaithIndex | null;
 }) {
   const [reportView, setReportView] = useState<"aggregate" | "comparison">("aggregate");
   const [newEntry, setNewEntry] = useState<"journal" | "report" | "submitter-history" | "get-involved" | "plan" | null>(null);
+  const [addingInterfaith, setAddingInterfaith] = useState(false);
   const [visitEditor, setVisitEditor] = useState<VisitEditorEntry | null>(null);
   const [visitStatus, setVisitStatus] = useState("");
   const unitSwitcher = useRef<HTMLDetailsElement>(null);
@@ -67,6 +75,7 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
     reports: isArea ? "Area FHAR" : isHigherUnit ? "Council FHAR" : isStake ? "Stake FHAR" : "Ward FHAR",
     "get-involved": "Get Involved",
     units: "Units",
+    interfaith: "Interfaith",
     focus: "Focus People",
     stewardships: "Stewardships",
   };
@@ -74,9 +83,11 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
     : unitSections.filter((id) =>
       (id !== "focus" || isWardOrBranch)
       && (id !== "units" || !isWardOrBranch)
+      && (id !== "interfaith" || isStake)
       && (id !== "stewardships" || isOrganizationAgent(unit.kind)));
   const sectionNavigation = usePageSection<(typeof unitSections)[number]>(`/units/${unit.id}`, sections, isMemberArea ? "reports" : defaultSection);
   const { section, showSection } = sectionNavigation;
+  const callings = useMemo(() => getUnitCallings(unit, directory), [unit, directory]);
   const building = directory.buildings.find(({ id }) => id === unit.building_id);
   const languagesById = new Map(directory.languages.map((language) => [language.id, language]));
   const units = new Map(directory.units.map((entry) => [entry.id, entry]));
@@ -149,10 +160,10 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
     </nav>}
     <BuildingPageHeader name={unitNameWithType(unit)} recordLabel="Unit" building={building} website={unit.website_url}
       socialLinks={unitFacebookUrls(unit).map((url) => ({ channel: "facebook", url }))}
-      facts={<UnitFacts unit={unit} languagesById={languagesById} />}
+      facts={<UnitFacts unit={unit} languagesById={languagesById} currentYear={Number(currentMonth.slice(0, 4))} />}
       edit={isMemberArea ? undefined : () => edit({ resource: "units", row: unit })} />
     <PageSectionTabs label="Unit sections" sections={sections} labels={sectionLabels} {...sectionNavigation} />
-    {section === "callings" && <UnitCallings unit={unit} directory={directory} edit={edit} title={sectionLabels.callings} admin={admin} />}
+    {section === "callings" && <UnitCallings unit={unit} callings={callings} buildings={directory.buildings} edit={edit} title={sectionLabels.callings} admin={admin} />}
     {section === "stewardships" && <section className="unit-tab-section" aria-labelledby="stewardships-heading">
       <UnitSectionHeading id="stewardships-heading" title="Stewardships" unit={unit} />
       {organizationDirectory.loadError ? <p className="notice error" role="alert">{organizationDirectory.loadError}</p> :
@@ -176,7 +187,7 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
           .sort((a, b) => a.name.localeCompare(b.name))} />}
     </PendingContent>}
     {section === "units" && (isStake
-      ? <StakeUnits stake={unit} directory={directory} languagesById={languagesById} />
+      ? <StakeUnits stake={unit} directory={directory} languagesById={languagesById} currentYear={Number(currentMonth.slice(0, 4))} />
       : <section className="unit-tab-section" aria-labelledby="child-units-heading">
         <UnitSectionHeading id="child-units-heading" title="Units" unit={unit} />
         {childUnits.length ? <ul className="child-unit-grid">
@@ -191,8 +202,18 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
         </ul> : <p className="panel empty">{isMemberArea ? "You have no coordinating councils assigned in this area."
           : isArea ? "This region has no coordinating councils yet." : "This coordinating council has no stakes yet."}</p>}
       </section>)}
+    {section === "interfaith" && interfaithIndex && <section className="unit-tab-section" aria-labelledby="stake-interfaith-heading">
+      <UnitSectionHeading id="stake-interfaith-heading" title="Interfaith" unit={unit} />
+      {interfaithIndex.error ? <p className="notice error" role="alert">{interfaithIndex.error}</p>
+        : interfaithIndex.units.length ? <ul className="child-unit-grid congregation-grid" aria-label="Interfaith units">
+          {interfaithIndex.units.map((entry) => <li key={entry.id}>
+            <BuildingThumbnailCard href={interfaithHref(entry)} name={entry.name} photoUrl={interfaithPhotoUrl(entry)} />
+          </li>)}
+        </ul> : <p className="panel empty">This stake has no interfaith units yet.</p>}
+    </section>}
     {section === "overview" && <section className="unit-tab-section" aria-labelledby="unit-overview-heading">
       <UnitSectionHeading id="unit-overview-heading" title="Overview" unit={unit} />
+      {isWardOrBranch && <UnitTfhCouncil unit={unit} readOnly={preview} />}
       {data.unitPlans && <PendingContent data={data.unitPlans} fallback={<SectionSkeleton label={planTitle} />}>
         {(plans) => <UnitPlans unit={unit} title={planTitle} currentYear={currentMonth.slice(0, 4)} {...plans} uploadOpen={!preview && newEntry === "plan"} closeUpload={() => setNewEntry(null)} />}
       </PendingContent>}
@@ -207,6 +228,7 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
         {(journal) => <UnitJournal unitId={unit.id} journal={journal} newEntryOpen={newEntry === "journal"} closeNewEntry={() => setNewEntry(null)} />}
       </PendingContent>
       {unit.notes && <section className="panel unit-page-notes"><h2>Notes</h2><p className="unit-notes">{unit.notes}</p></section>}
+      <UnitCallingChecklist unit={unit} callings={callings} edit={edit} readOnly={preview} />
     </section>}
     <AddMenu host={addHost} label="Add to unit" actions={[
       { label: "New journal entry", Icon: BookOpen, hidden: isMemberArea, availableWhen: data.canAddJournal, run: () => openEntry("journal", "overview") },
@@ -224,12 +246,18 @@ export function UnitPageContent({ unit, directory, edit, data, currentMonth, use
         showSection("overview");
         edit({ resource: isStake ? "stake_conferences" : "ward_conferences", unit });
       } },
+      { label: "Add interfaith unit", Icon: Handshake, hidden: !isStake || preview || !interfaithIndex || Boolean(interfaithIndex.error),
+        run: () => {
+          showSection("interfaith");
+          setAddingInterfaith(true);
+        } },
       { label: "Schedule a visit", Icon: Clock3, hidden: isMemberArea, run: () => {
         showSection("overview");
         setVisitStatus("");
         setVisitEditor({ unit, day: todayInVisitZone() });
       } },
     ]} />
+    {addingInterfaith && <InterfaithUnitEditor stakeId={unit.id} close={() => setAddingInterfaith(false)} />}
     {visitEditor && <VisitEditor entry={visitEditor} editable={!visitEditor.event || visitEditor.event.owner_id === userId}
       building={building} parentUnit={parentUnit} eventScope={lineage} close={() => setVisitEditor(null)} done={(_day, message) => {
         setVisitEditor(null);

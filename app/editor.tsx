@@ -92,7 +92,7 @@ export function ContactFields({ contact, nameRef, autoFocus, onNameChange }: {
   </>;
 }
 
-function FacebookUrlFields({ urls, disabled }: { urls: string[]; disabled: boolean }) {
+export function FacebookUrlFields({ urls, disabled }: { urls: string[]; disabled?: boolean }) {
   const [fields, setFields] = useState(() => (urls.length ? urls : [""]).map((url, id) => ({ url, id })));
   const nextId = useRef(fields.length);
 
@@ -158,7 +158,9 @@ function AssignmentLabelsField({ assignments, initialLabels, disabled }: {
   </div>;
 }
 
-export function Editor({ state, directory, admin, close }: { state: EditorState; directory: Directory; admin: boolean; close: () => void }) {
+export function Editor({ state, directory, admin, currentYear, close }: {
+  state: EditorState; directory: Directory; admin: boolean; currentYear: number; close: () => void;
+}) {
   const row = "row" in state ? state.row : undefined;
   const resource = state.resource;
   const conference = state.resource === "stake_conferences" || state.resource === "ward_conferences" ? state : undefined;
@@ -189,6 +191,7 @@ export function Editor({ state, directory, admin, close }: { state: EditorState;
     state.resource !== "units" || state.row?.sacrament_meeting_first == null ? ""
       : state.row.sacrament_meeting_first ? "yes" : "no",
   );
+  const [meetingTimesConfirmed, setMeetingTimesConfirmed] = useState(unitToEdit?.meeting_times_confirmed_year === currentYear);
   const [conferenceStart, setConferenceStart] = useState(conference?.row?.begins_on ?? "");
   const [hasSubCongregation, setHasSubCongregation] = useState(state.resource === "units" && Boolean(state.row?.has_sub_congregation));
   const [subCongregationLanguage, setSubCongregationLanguage] = useState(
@@ -309,7 +312,6 @@ export function Editor({ state, directory, admin, close }: { state: EditorState;
       case "units": {
         const meeting = hasSacramentMeeting(kind);
         const first = optional("sacrament_meeting_first");
-        const tfhCouncilTime = meeting ? optional("tfh_coordinating_council_time") : null;
         const stakeCouncilTime = kind === "stake" ? optional("stake_council_time") : null;
         const facebookUrls = canHaveUnitLinks ? data.getAll("facebook_urls").map((url) => String(url).trim()).filter(Boolean) : [];
         values = {
@@ -323,8 +325,11 @@ export function Editor({ state, directory, admin, close }: { state: EditorState;
           sacrament_meeting_time: meeting ? optional("sacrament_meeting_time") : null,
           sacrament_meeting_first: meeting && first !== null ? first === "yes" : null,
           first_meeting_time: meeting && first === "no" ? optional("first_meeting_time") : null,
+          ...(meeting && data.has("confirm_meeting_times") ? { meeting_times_confirmed_year: currentYear }
+            : state.row?.meeting_times_confirmed_year !== undefined ? { meeting_times_confirmed_year: null } : {}),
           council_meeting_time: meeting ? optional("council_meeting_time") : null,
-          ...(tfhCouncilTime || state.row?.tfh_coordinating_council_time ? { tfh_coordinating_council_time: tfhCouncilTime } : {}),
+          ...(!meeting && state.row?.tfh_coordinating_council_time ? { tfh_coordinating_council_time: null } : {}),
+          ...(!meeting && state.row?.tfh_coordinating_council_schedule ? { tfh_coordinating_council_schedule: null } : {}),
           ...(stakeCouncilTime || state.row?.stake_council_time ? { stake_council_time: stakeCouncilTime } : {}),
           notes: meeting ? optional("notes") : null,
         };
@@ -508,24 +513,31 @@ export function Editor({ state, directory, admin, close }: { state: EditorState;
                 </select>
               </label>}
               <label>Sacrament meeting start time
-                <input name="sacrament_meeting_time" type="time" defaultValue={state.row?.sacrament_meeting_time?.slice(0, 5)} />
+                <input name="sacrament_meeting_time" type="time" defaultValue={state.row?.sacrament_meeting_time?.slice(0, 5)}
+                  onChange={() => setMeetingTimesConfirmed(false)} />
               </label>
               <label>Is sacrament meeting first?
                 <select name="sacrament_meeting_first" value={sacramentFirst}
-                  onChange={(event) => setSacramentFirst(event.target.value)}>
+                  onChange={(event) => {
+                    setSacramentFirst(event.target.value);
+                    setMeetingTimesConfirmed(false);
+                  }}>
                   <option value="">Not set</option>
                   <option value="yes">Yes</option>
                   <option value="no">No</option>
                 </select>
               </label>
               {sacramentFirst === "no" && <label>First meeting start time
-                <input name="first_meeting_time" type="time" defaultValue={state.row?.first_meeting_time?.slice(0, 5)} />
+                <input name="first_meeting_time" type="time" defaultValue={state.row?.first_meeting_time?.slice(0, 5)}
+                  onChange={() => setMeetingTimesConfirmed(false)} />
               </label>}
+              <label className="check">
+                <input name="confirm_meeting_times" type="checkbox" checked={meetingTimesConfirmed}
+                  onChange={(event) => setMeetingTimesConfirmed(event.target.checked)} />
+                Meeting times confirmed for current year ({currentYear})
+              </label>
               <label>{unitLabels[kind]} council start time
                 <input name="council_meeting_time" type="time" defaultValue={state.row?.council_meeting_time?.slice(0, 5)} />
-              </label>
-              <label>T&amp;FH Coordinating Council start time
-                <input name="tfh_coordinating_council_time" type="time" defaultValue={state.row?.tfh_coordinating_council_time?.slice(0, 5)} />
               </label>
               <label>Notes <span className="optional">optional</span>
                 <textarea name="notes" rows={3} maxLength={2000} defaultValue={state.row?.notes ?? ""} />

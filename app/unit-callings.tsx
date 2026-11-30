@@ -4,49 +4,24 @@ import { useState } from "react";
 import { RouteLink } from "./route-navigation";
 import { ChevronDown, Pencil, Plus, UserRound } from "lucide-react";
 import {
-  compareCallingOrder, type Assignment, type CallingType, type Directory, type Organization, type Position, type Unit,
+  type Assignment, type Building, type CallingType, type Position, type Unit,
 } from "../lib/directory";
 import { AssignmentBuildings } from "./assignment-buildings";
 import { Modal, type EditorState } from "./editor";
 import { EmailAllButton } from "./email-all-button";
-import { standardCallingGroups, standardGroupFor, standardGroupsForUnit, standardRoleIndex, type StandardCallingGroup } from "../lib/standard-callings";
+import type { CallingVacancy, UnitCallingData } from "../lib/unit-callings";
 import { UnitSectionHeading } from "./unit-section-heading";
 import { PersonCard } from "./person-card";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 
-export function UnitCallings({ unit, directory, edit, title, admin }: {
-  unit: Unit; directory: Directory; edit: (state: EditorState) => void; title: string; admin: boolean;
+export function UnitCallings({ unit, callings, buildings: unitBuildings, edit, title, admin }: {
+  unit: Unit; callings: UnitCallingData; buildings: Building[]; edit: (state: EditorState) => void; title: string; admin: boolean;
 }) {
   const readOnly = unit.kind === "region" && !admin;
   const [managing, setManaging] = useState<string | null>(null);
-  const organizations = directory.organizations.filter((organization) => organization.level === unit.level).sort(compareCallingOrder);
-  const groups: { key: string; name: string; organization?: Organization; template?: StandardCallingGroup }[] =
-    organizations.map((organization) => ({
-      key: organization.id, name: organization.name, organization, template: standardGroupFor(organization.name, organization.level),
-    }));
-  for (const template of standardGroupsForUnit(unit.kind)) {
-    if (!groups.some((group) => group.template === template)) {
-      groups.push({ key: template, name: standardCallingGroups[template].name, template });
-    }
-  }
-  const callings = directory.calling_types.filter((calling) => calling.level === unit.level).sort(compareCallingOrder);
-  const positions = new Map(directory.positions.filter((position) => position.unit_id === unit.id)
-    .map((position) => [position.calling_type_id, position]));
-  const positionIds = new Set([...positions.values()].map(({ id }) => id));
-  const assignmentsByPosition = new Map<string, Assignment[]>();
-  for (const assignment of directory.assignments) {
-    if (!positionIds.has(assignment.position_id)) continue;
-    const holders = assignmentsByPosition.get(assignment.position_id) ?? [];
-    holders.push(assignment);
-    assignmentsByPosition.set(assignment.position_id, holders);
-  }
-  const contacts = new Map(directory.contacts.map((person) => [person.id, person]));
-  const buildings = new Map(directory.buildings.map((building) => [building.id, building]));
-
-  function holderName(assignment: Assignment) {
-    return contacts.get(assignment.contact_id)?.name ?? "Unknown holder";
-  }
+  const { groups, contacts, holderName } = callings;
+  const buildings = new Map(unitBuildings.map((building) => [building.id, building]));
 
   function holderCard(assignment: Assignment, calling: CallingType, position: Position, canAddAnother = false) {
     const name = holderName(assignment);
@@ -77,78 +52,16 @@ export function UnitCallings({ unit, directory, edit, title, admin }: {
     edit(position ? { resource: "assignments", position } : { resource: "assignments", unit, callingType: calling });
   }
 
-  function vacantCard(key: string, name: string, add: () => void, retired = false) {
-    const element = <li key={key} className="panel unit-holder-vacant">
-      {retired || readOnly ? <div className="unit-vacancy-content"><strong>{name}</strong><small>{retired ? "Retired" : "Vacant"}</small></div>
-        : <button type="button" className="unit-vacancy-content unit-vacancy-add" onClick={add} aria-label={`Add holder for ${name}`}>
-          <span className="unit-holder-icon"><Plus size={19} aria-hidden /></span>
-          <strong>{name}</strong>
-        </button>}
-    </li>;
-    return { element, vacancy: !retired };
-  }
-
   return <section className="unit-tab-section" aria-labelledby="unit-callings-heading">
     <UnitSectionHeading id="unit-callings-heading" title={title} unit={unit} />
     {groups.length === 0 ? <div className="panel empty"><h3>No callings yet</h3>
       {admin && <RouteLink href="/?tab=callings">Manage organizations and callings</RouteLink>}
     </div> : <div className="calling-list unit-callings-list">
-      {groups.map(({ key, name, organization, template }) => {
-        const roles = callings.filter((calling) => calling.organization_id === organization?.id).map((calling) => {
-          const position = positions.get(calling.id);
-          const holders = position ? assignmentsByPosition.get(position.id) ?? [] : [];
-          const current = holders.filter((assignment) => !assignment.released_on)
-            .sort((a, b) => holderName(a).localeCompare(holderName(b)));
-          const legacyCounselor = template === "bishopric"
-            ? /^(bishopric )?(first|second|1st|2nd) counselor$/i.test(calling.name.trim())
-            : template === "stake-presidency"
-              && /^(stake presidency )?(first|second|1st|2nd) counselor$/i.test(calling.name.trim());
-          const cards = position && current.length > 0
-            ? current.map((assignment, index) => ({
-              element: holderCard(assignment, calling, position, index === 0 && !position.retired_on && !legacyCounselor), vacancy: false,
-            }))
-            : legacyCounselor ? [] : [vacantCard(calling.id, calling.name, () => addHolder(calling, position), Boolean(position?.retired_on))];
-          return { calling, position, holders, current, cards, legacyCounselor };
-        });
+      {groups.map(({ key, name, organization, roles, cards }) => {
         const emails = roles.flatMap(({ current }) => current.map(({ contact_id }) => contacts.get(contact_id)?.email));
         const past = roles.flatMap(({ calling, position, holders }) => position
           ? holders.filter((assignment) => assignment.released_on).map((assignment) => ({ calling, position, assignment })) : [])
           .sort((a, b) => (b.assignment.released_on ?? "").localeCompare(a.assignment.released_on ?? ""));
-
-        let cards = roles.flatMap((role) => role.cards);
-        if (template && standardCallingGroups[template].kind === unit.kind) {
-          const standard = standardCallingGroups[template];
-          const numbered = new Map<number, typeof roles[number]>();
-          for (const role of roles) {
-            const index = standardRoleIndex(template, role.calling.name);
-            if (index >= 0 && index < standard.roles.length && !numbered.has(index)) numbered.set(index, role);
-          }
-          const numberedRoles = new Set(numbered.values());
-          const unnumbered = roles.filter((role) => !numberedRoles.has(role));
-          const shared = unnumbered.filter(({ calling, position, legacyCounselor }) => !legacyCounselor && !position?.retired_on && (template === "high-council"
-            ? /council|member/i.test(calling.name) && !/clerk|secretary/i.test(calling.name)
-            : /coun[sc]ell?or/i.test(calling.name)));
-          const sharedRoles = new Set(shared);
-          const unassignedCards = shared.flatMap((role) => role.cards);
-          const sharedCouncilRole = template === "high-council" ? shared[0] : undefined;
-
-          cards = standard.roles.flatMap((title, index) => {
-            const configured = numbered.get(index);
-            if (configured) return configured.cards;
-            const sharedCard = unassignedCards.shift();
-            if (sharedCard) return [sharedCard];
-            return [vacantCard(`${template}-${index}`, title, () => {
-              if (sharedCouncilRole) addHolder(sharedCouncilRole.calling, sharedCouncilRole.position);
-              else edit({ resource: "assignments", unit, standardRole: { group: template, index } });
-            })];
-          });
-          cards.push(...unassignedCards, ...unnumbered.filter((role) => !sharedRoles.has(role)).flatMap((role) => role.cards));
-        }
-        if (template === "high-council") {
-          const nextVacancy = cards.find((card) => card.vacancy);
-          cards = cards.filter((card) => !card.vacancy);
-          if (nextVacancy) cards.push(nextVacancy);
-        }
 
         function openEditor(state: EditorState) {
           setManaging(null);
@@ -165,7 +78,20 @@ export function UnitCallings({ unit, directory, edit, title, admin }: {
             </div>
           </div>
           {cards.length ? <ul className="unit-holder-grid" aria-label={`${name} calling holders and vacancies`}>
-            {cards.map(({ element }) => element)}
+            {cards.map((card) => {
+              if (card.kind === "holder") {
+                return holderCard(card.assignment, card.calling, card.position, card.canAddAnother);
+              }
+              return <li key={card.key} className="panel unit-holder-vacant">
+                {card.kind === "retired" || readOnly
+                  ? <div className="unit-vacancy-content"><strong>{card.name}</strong><small>{card.kind === "retired" ? "Retired" : "Vacant"}</small></div>
+                  : <button type="button" className="unit-vacancy-content unit-vacancy-add" aria-label={`Add holder for ${card.name}`}
+                    onClick={() => edit(vacantCallingEditor(unit, card))}>
+                    <span className="unit-holder-icon"><Plus size={19} aria-hidden /></span>
+                    <strong>{card.name}</strong>
+                  </button>}
+              </li>;
+            })}
           </ul>
             : <p className="muted">No callings yet.</p>}
           {past.length > 0 && <details className="unit-calling-details">
@@ -208,4 +134,10 @@ export function UnitCallings({ unit, directory, edit, title, admin }: {
       })}
     </div>}
   </section>;
+}
+
+export function vacantCallingEditor(unit: Unit, vacancy: CallingVacancy): EditorState {
+  if (vacancy.standardRole) return { resource: "assignments", unit, standardRole: vacancy.standardRole };
+  if (vacancy.position) return { resource: "assignments", position: vacancy.position };
+  return { resource: "assignments", unit, callingType: vacancy.calling };
 }

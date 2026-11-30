@@ -5,12 +5,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { buildingPhotoMaxBytes, buildingPhotoTypes, callingLevels, childUnitEntry, normalizeEmail, unitLabels, type Building, type Contact } from "../lib/directory";
+import { buildingPhotoMaxBytes, buildingPhotoTypes, callingLevels, childUnitEntry, hasSacramentMeeting, normalizeEmail, unitLabels, type Building, type Contact } from "../lib/directory";
 import { contactNameMatcher } from "../lib/contact-name-match";
 import { focusTypes } from "../lib/focus-people";
 import { languageColors } from "../lib/language-colors";
 import { createDirectoryClient, getViewer, previewCookie } from "../lib/supabase";
 import { standardCallingGroups, standardGroupFor, standardRoleIndex, type StandardCalling } from "../lib/standard-callings";
+import { tfhCouncilScheduleMaxLength } from "../lib/tfh-council-schedule";
+import { todayInVisitZone } from "../lib/visits";
 
 export async function signIn() {
   const client = await createDirectoryClient();
@@ -34,7 +36,8 @@ export async function signOut() {
 const name = z.string().trim().min(1).max(150);
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const phone = z.string().trim().max(50).nullable();
-const contactDetails = z.object({ email: email.nullable(), phone });
+const contactDetails = z.object({ email: email.nullable(), phone }).partial()
+  .refine((values) => values.email !== undefined || values.phone !== undefined);
 const uuid = z.uuid();
 const date = z.iso.date().nullable();
 const conferenceDates = { begins_on: z.iso.date(), ends_on: z.iso.date() };
@@ -58,11 +61,13 @@ const schemas = {
     sacrament_meeting_time: meetingTime,
     sacrament_meeting_first: z.boolean().nullable().optional(),
     first_meeting_time: meetingTime,
+    meeting_times_confirmed_year: z.int().min(1).max(9999).nullable().optional(),
     council_meeting_time: meetingTime,
     tfh_coordinating_council_time: meetingTime,
+    tfh_coordinating_council_schedule: z.null().optional(),
     stake_council_time: meetingTime,
     notes: z.string().trim().max(2000).nullable().optional(),
-  }),
+  }).refine(({ kind, meeting_times_confirmed_year }) => meeting_times_confirmed_year == null || hasSacramentMeeting(kind)),
   buildings: z.object({
     address: z.string().trim().min(1).max(300),
     city: name,
@@ -168,6 +173,26 @@ export async function saveContactDetails(id: string, values: unknown) {
   return { error: null };
 }
 
+export async function saveTfhCouncilSchedule(id: string, value: unknown) {
+  const viewer = await getViewer({ write: true });
+  if (!viewer?.role) return { error: "You need approved directory access." };
+  if (!uuid.safeParse(id).success) return { error: "Invalid ward or branch." };
+
+  const parsed = z.string().trim().max(tfhCouncilScheduleMaxLength).safeParse(value);
+  if (!parsed.success) return { error: `Enter a schedule of up to ${tfhCouncilScheduleMaxLength} characters.` };
+
+  const { error } = await viewer.client.from("units")
+    .update({ tfh_coordinating_council_schedule: parsed.data || null })
+    .eq("id", id).in("kind", ["ward", "branch"]).select("id").single();
+  if (error?.code === "PGRST204" || error?.code === "42703") {
+    return { error: "Apply the T&FH Council schedule migration in Supabase to save this schedule." };
+  }
+  if (error) return { error: databaseError(error) };
+
+  revalidateDirectory();
+  return { error: null };
+}
+
 export async function saveRecord(resource: Resource, id: string | null, values: unknown) {
   const viewer = await getViewer({ write: true });
   if (!viewer?.role) return { error: "You need approved directory access." };
@@ -190,6 +215,11 @@ export async function saveRecord(resource: Resource, id: string | null, values: 
       ? "Check the names, ward or branch, email address, and Date Baptized. Use digits for the helper number and letters or digits for the PID."
       : "Check the required fields, dates, times, and email address." };
 
+  if ("meeting_times_confirmed_year" in parsed.data && parsed.data.meeting_times_confirmed_year != null &&
+    parsed.data.meeting_times_confirmed_year !== Number(todayInVisitZone().slice(0, 4))) {
+    return { error: "Reload this page and confirm the meeting times for the current year." };
+  }
+
   if (id !== null && !uuid.safeParse(id).success) return { error: "Invalid record." };
   const table = viewer.client.from(resource);
   const { error } = id
@@ -207,11 +237,16 @@ export async function saveRecord(resource: Resource, id: string | null, values: 
     return { error: "Apply the Facebook URLs migration in Supabase to save these links." };
   }
   if (resource === "units" && (error?.code === "PGRST204" || error?.code === "42703") &&
+    error.message.includes("meeting_times_confirmed_year")) {
+    return { error: "Apply the meeting times confirmation migration in Supabase to save this confirmation." };
+  }
+  if (resource === "units" && (error?.code === "PGRST204" || error?.code === "42703") &&
     /tfh_coordinating_council_time|stake_council_time/.test(error.message)) {
     return { error: "Apply the unit council times migration in Supabase to save these meeting times." };
   }
   if (error) return { error: databaseError(error) };
   revalidateDirectory();
+  if (resource === "units") revalidatePath("/sacrament-locator");
   return { error: null };
 }
 

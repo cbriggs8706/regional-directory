@@ -142,6 +142,9 @@ summary::-webkit-details-marker { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .chips:empty { display: none; }
 .chip { max-width: 100%; padding: 3px 8px; border-radius: 6px; background: var(--mint); color: var(--dark-green); font-size: .76rem; line-height: 1.35; }
+.sacrament-order { font-size: 1.25em; line-height: 1; vertical-align: middle; }
+.sacrament-time-badge { width: fit-content; }
+.meeting-times-status { width: fit-content; background: #ffedd5; color: #9a3412; }
 .calling-chip { background: #dbeafe; color: #1e40af; }
 .assignment-chip { background: #ffedd5; color: #9a3412; }
 .chip[data-focus-type="person_of_interest"] { background: #dcfce7; color: #166534; }
@@ -313,6 +316,9 @@ summary::-webkit-details-marker { display: none; }
 .unit-switcher-list a:focus-visible { outline-offset: -2px; }
 .unit-page-notes { padding: clamp(14px, 3vw, 24px); }
 .unit-page-notes h2 { margin-bottom: 4px; font-size: 1rem; }
+.unit-tfh-council { display: grid; gap: 6px; padding: clamp(14px, 3vw, 24px); overflow-wrap: anywhere; }
+.unit-tfh-council-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.unit-tfh-council h2 { font-size: 1rem; }
 .unit-journal { display: grid; gap: 14px; padding: clamp(14px, 3vw, 24px); }
 .unit-journal h2 { font-size: 1.22rem; }
 .unit-journal-row, .unit-journal-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -337,11 +343,26 @@ summary::-webkit-details-marker { display: none; }
 .journal-report-groups { gap: 14px; overflow-wrap: anywhere; }
 .journal-report-unit h3 { font-size: 1rem; }
 .journal-report-date { color: var(--muted); font-size: .85rem; font-weight: 650; }
+
+.locator-city-menu { margin-bottom: 16px; }
+.locator-city { padding: clamp(12px, 3vw, 20px); overflow-wrap: anywhere; }
+.locator-city h2 { font-size: 1.2rem; }
+.locator-date { margin-top: 14px; }
+.locator-date h3 { color: var(--muted); font-size: .875rem; }
+.locator-meeting { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); gap: 8px; border-top: 1px solid var(--line); padding-block: 9px; }
+.locator-date ul { margin-top: 6px; }
+.locator-meeting > time { color: var(--green); font-size: .9rem; font-weight: 750; }
+.locator-unit-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.locator-unit { display: inline-block; color: var(--ink); font-weight: 650; text-decoration: none; }
+.locator-unit:hover { color: var(--green); text-decoration: underline; }
+.locator-meeting-name { color: var(--muted); font-size: .9rem; }
+.locator-meeting .address-link { display: flex; margin-top: 3px; font-size: .85rem; }
 .unit-page-switch { position: relative; display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-bottom: 1px solid var(--line); }
-.unit-page-switch a { flex: 0 0 auto; display: grid; align-items: center; min-height: 46px; padding: 0 clamp(10px, 2vw, 16px); border-bottom: 4px solid transparent; color: var(--muted); font-size: .9rem; font-weight: 650; white-space: nowrap; text-decoration: none; }
-.unit-page-switch a:hover { color: var(--green); background: var(--mint); }
-.unit-page-switch a:focus-visible { outline-offset: -2px; }
-.unit-page-switch [aria-current="page"] { color: var(--green); border-bottom-color: var(--green); font-weight: 750; }
+.unit-page-switch button { border: 0; background: transparent; }
+.unit-page-switch :is(a, button) { flex: 0 0 auto; display: grid; align-items: center; min-height: 46px; padding: 0 clamp(10px, 2vw, 16px); border-bottom: 4px solid transparent; color: var(--muted); font-size: .9rem; font-weight: 650; white-space: nowrap; text-decoration: none; }
+.unit-page-switch :is(a, button):hover { color: var(--green); background: var(--mint); }
+.unit-page-switch :is(a, button):focus-visible { outline-offset: -2px; }
+.unit-page-switch :is([aria-current="page"], [aria-pressed="true"]) { color: var(--green); border-bottom-color: var(--green); font-weight: 750; }
 .unit-report-scopes [aria-pressed="true"] { background: var(--mint); color: var(--green); border-color: var(--green); }
 .unit-report-scopes { display: flex; flex-wrap: wrap; gap: 8px; }
 .stake-unit-groups { display: grid; gap: 22px; }
@@ -378,9 +399,17 @@ summary::-webkit-details-marker { display: none; }
 .unit-section-title h2 { font: inherit; }
 .unit-page .report-chart-values summary { display: flex; align-items: center; width: 100%; min-height: 48px; }
 .report-entry-unit { display: grid; gap: 4px; align-content: center; }
-.unit-events, .unit-plan-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: clamp(14px, 3vw, 24px); overflow-wrap: anywhere; }
+.unit-events, .unit-plan-card, .unit-calling-checklist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: clamp(14px, 3vw, 24px); overflow-wrap: anywhere; }
 .unit-events, .unit-journal { scroll-margin-top: 14px; }
-.unit-events h2, .unit-plan-card h2 { font-size: 1.22rem; }
+.unit-events h2, .unit-plan-card h2, .unit-calling-checklist h2 { font-size: 1.22rem; }
+.unit-calling-checklist { gap: 14px; }
+.unit-calling-checklist h3 { margin-bottom: 4px; font-size: .95rem; }
+.unit-checklist-items > li { padding-inline: 0; }
+.unit-checklist-items > li > svg { flex: none; color: var(--muted); }
+.unit-checklist-items small { color: var(--muted); }
+.unit-checklist-items .button { min-height: 44px; flex: none; }
+.unit-checklist-complete { display: flex; align-items: center; gap: 8px; }
+.unit-checklist-complete > svg { flex: none; color: var(--green); }
 .unit-last-visit { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: .9rem; }
 .unit-event-list { border-top: 1px solid var(--line); }
 .unit-event-list > li { min-height: 52px; padding: 8px 0; font-size: .88rem; }
@@ -498,6 +527,7 @@ legend { font-weight: 700; padding: 0 0 7px; }
 .visit-meeting-times ul { display: grid; gap: 5px; margin-top: 6px; }
 .visit-meeting-times li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .visit-meeting-times time { white-space: nowrap; font-weight: 650; }
+.visit-meeting-times .visit-council-schedule { display: grid; gap: 2px; overflow-wrap: anywhere; }
 
 .calendar-filters {
   display: flex;
@@ -766,3 +796,24 @@ button.shared-calendar-event { width: 100%; border-block: 0; border-inline-end: 
   }
   .unit-plan-file-actions > .button { min-height: 44px; min-width: 0; padding-inline: 8px; }
 }
+
+.interfaith-editor fieldset[hidden] { display: none; }
+.interfaith-card { display: grid; gap: 10px; padding: clamp(12px, 2.8vw, 20px); overflow-wrap: anywhere; }
+.interfaith-card-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.interfaith-card-heading :is(h2, h3) { font-size: 1.15rem; }
+.interfaith-card-heading h4 { font-size: 1rem; }
+.interfaith-unit-list, .interfaith-callings { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+.interfaith-unit-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 48px; }
+.interfaith-unit-link svg { color: var(--green); }
+.interfaith-stake-tree { margin-top: 8px; }
+.interfaith-records > li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; padding-block: 6px; }
+.interfaith-records > li + li { border-top: 1px solid var(--line); }
+.interfaith-link, .interfaith-person-details a { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.interfaith-link { min-height: 44px; }
+.interfaith-link svg, .interfaith-person-details svg { flex: none; }
+.interfaith-person-details { display: grid; justify-items: start; gap: 3px; }
+.interfaith-row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.interfaith-calling { display: grid; align-content: start; gap: 6px; border: 1px solid var(--line); border-radius: 9px; padding: 10px; }
+.interfaith-calling > .button { justify-self: start; }
+.interfaith-vacancy { border: 1px dashed var(--line); border-radius: 7px; padding: 8px; }
+details.interfaith-card[open] > summary { margin-bottom: 8px; }

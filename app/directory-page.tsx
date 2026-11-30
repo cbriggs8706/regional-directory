@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 import { DirectoryApp } from "./directory-app";
+import type { InterfaithPageData } from "./interfaith-page-content";
+import { loadInterfaithDetails, loadInterfaithIndex, loadInterfaithLocator } from "../lib/interfaith-data";
+import { unitLineage } from "../lib/directory";
 import type { DirectoryManagementSection } from "./directory-management";
 import type { getViewer } from "../lib/supabase";
 import type { Directory, WardConference } from "../lib/directory";
@@ -220,12 +223,15 @@ async function loadJournalReport(viewer: Viewer, month: string, units: Directory
   return { month, groups: groupJournalEntries(entries, units, organizations), loadError: null };
 }
 
-export async function DirectoryPage({ viewer, unitId, journalPage, managementSection, reportMonth, organizationsPage, organizationId }: {
+export async function DirectoryPage({ viewer, unitId, journalPage, managementSection, reportMonth, sacramentLocator, interfaithLocator, organizationsPage, organizationId, interfaithUnitId }: {
   viewer: Viewer;
   unitId?: string;
+  interfaithUnitId?: string;
   journalPage?: number;
   managementSection?: DirectoryManagementSection;
   reportMonth?: string;
+  sacramentLocator?: boolean;
+  interfaithLocator?: boolean;
   organizationsPage?: boolean;
   organizationId?: string;
 }) {
@@ -245,7 +251,8 @@ export async function DirectoryPage({ viewer, unitId, journalPage, managementSec
       if (data.length < 500) return [table, records] as const;
     }
   });
-  const [organizationDirectory, entries, access, recent] = await Promise.all([
+  const isMainDirectory = !unitId && !managementSection && !reportMonth && !sacramentLocator && !interfaithLocator && !organizationsPage;
+  const [organizationDirectory, entries, access, recent, interfaithIndex, interfaithRecord, interfaithSchedule] = await Promise.all([
     loadOrganizations(client),
     Promise.all(directoryRows),
     role === "admin" ? client.from("directory_access").select("email,is_admin,directory_access_councils(council_id)").order("email") : null,
@@ -253,11 +260,29 @@ export async function DirectoryPage({ viewer, unitId, journalPage, managementSec
       .select("id,created_at,subject,recipients,accepted_batches")
       .gt("created_at", new Date(Date.now() - 23 * 60 * 60 * 1000).toISOString())
       .order("created_at", { ascending: false }),
+    !interfaithUnitId && (isMainDirectory || unitId) ? loadInterfaithIndex(client, unitId) : null,
+    interfaithUnitId ? client.from("interfaith_units").select("*")
+      .eq("id", interfaithUnitId).eq("stake_id", unitId!).maybeSingle() : null,
+    interfaithLocator ? loadInterfaithLocator(client) : null,
   ]);
   const records = Object.fromEntries(entries);
   const units = records.units as Directory["units"];
   const unit = unitId ? units.find(({ id }) => id === unitId) : undefined;
   if (unitId && !unit) notFound();
+  let interfaithPage: InterfaithPageData | undefined;
+  if (interfaithUnitId) {
+    if (unit?.kind !== "stake") notFound();
+    if (interfaithRecord?.error && !missingTable(interfaithRecord.error.code)) throw new Error("Could not load the interfaith unit.");
+    if (!interfaithRecord?.data) notFound();
+
+    const interfaithUnit = interfaithRecord.data;
+    const data = await loadInterfaithDetails(client, interfaithUnit.id);
+    interfaithPage = {
+      unit: interfaithUnit,
+      lineage: unitLineage(unit, new Map(units.map((entry) => [entry.id, entry]))),
+      ...data,
+    };
+  }
 
   const organization = organizationDirectory.organizations.find(({ id }) => id === organizationId);
   if (organizationId && !organization && !organizationDirectory.loadError) notFound();
@@ -276,7 +301,7 @@ export async function DirectoryPage({ viewer, unitId, journalPage, managementSec
   const currentMonth = [localDate.find(({ type }) => type === "year")!.value, localDate.find(({ type }) => type === "month")!.value].join("-");
 
   const wardIds = unit ? scopeWards(units, unit).map(({ id }) => id) : undefined;
-  const familyHistory = managementSection || reportMonth || organizationsPage ? null
+  const familyHistory = managementSection || reportMonth || sacramentLocator || interfaithLocator || organizationsPage || interfaithUnitId ? null
     : loadFamilyHistory(client, currentMonth, wardIds);
   const unitData = unit && wardIds && familyHistory
     ? loadUnitDetail(client, unit, wardIds, journalPage, familyHistory) : null;
@@ -286,8 +311,11 @@ export async function DirectoryPage({ viewer, unitId, journalPage, managementSec
 
   return <DirectoryApp key={previewEmail ?? user.id} organizationsPage={organizationsPage} organizationDirectory={organizationDirectory} organizationDetail={organizationDetail}
     unitId={unitId} managementSection={managementSection} directory={directory}
+    interfaithIndex={interfaithIndex} interfaithPage={interfaithPage}
     familyHistory={familyHistory} currentMonth={currentMonth} admin={role === "admin"} email={user.email ?? ""}
     userId={user.id} preview={Boolean(previewEmail)} unitData={unitData} journalReport={journalReport}
+    sacramentClock={sacramentLocator ? visitClock() : undefined}
+    interfaithSchedule={interfaithSchedule ? { ...interfaithSchedule, initialClock: visitClock() } : undefined}
     mailReady={Boolean(!previewEmail && process.env.RESEND_API_KEY && process.env.RESEND_FROM)} pending={pending} />;
 }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { formatBuildingAddress, hasSacramentMeeting, unitLineage, unitNameWithType, type Building, type Unit } from "../lib/directory";
+import { tfhCouncilLabel, tfhCouncilSchedule } from "../lib/tfh-council-schedule";
 import { AddressLink } from "./address-link";
 import { formatVisitTime, minuteToTime, timeToMinute, visitLabels, type VisitEvent, type VisitKind } from "../lib/visits";
 import { deleteVisit, loadUnitDateEvents, saveVisit, scheduleVisit } from "./visit-actions";
@@ -88,10 +89,10 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
     { label: councilLabel, time: unit?.council_meeting_time },
   ].filter(({ time }) => Boolean(time));
   const stake = unit?.kind === "stake" ? unit : parentUnit?.kind === "stake" ? parentUnit : undefined;
+  const councilSchedule = tfhCouncilSchedule(unit);
   const meetingTimes = [
     ...automaticMeetings,
     { label: "First meeting", time: unit?.first_meeting_time },
-    { label: "T&FH Coordinating Council", time: unit?.tfh_coordinating_council_time },
     { label: stake && stake !== unit ? `${unitNameWithType(stake)} Council` : "Stake Council", time: stake?.stake_council_time },
   ].flatMap(({ label, time }) => time ? [{ label, time: timeToMinute(time) }] : [])
     .sort((a, b) => a.time - b.time);
@@ -169,12 +170,16 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
       <label>Date<input type="date" name="date" required value={day} disabled={!editable || busy}
         onChange={(event) => setDay(event.target.value)} /></label>
       {unit && eventScope && editable && day && <ExistingUnitEvents key={`${unit.id}:${day}`} day={day} scope={eventScope} editingId={event?.id} />}
-      {meetingTimes.length > 0 && <section className="visit-meeting-times" aria-label="Saved meeting times">
-        <strong>Saved meeting times</strong>
+      {(meetingTimes.length > 0 || councilSchedule) && <section className="visit-meeting-times" aria-label="Saved meeting details">
+        <strong>Saved meeting details</strong>
         <ul>
           {meetingTimes.map(({ label, time }) => <li key={label}>
             <span>{label}</span><time dateTime={minuteToTime(time)}>{formatVisitTime(time)}</time>
           </li>)}
+          {councilSchedule && <li className="visit-council-schedule">
+            <span>{tfhCouncilLabel} <span className="muted">(typical)</span></span>
+            <strong>{councilSchedule}</strong>
+          </li>}
         </ul>
       </section>}
       {!event && automaticMeetings.length > 0 && <label className="check">

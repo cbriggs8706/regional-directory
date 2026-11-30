@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { Building2, Languages, Pencil } from "lucide-react";
 import { buildingPhotoUrl, formatBuildingAddress, groupBuildingsByCity, unitPath, type Directory } from "../lib/directory";
+import { isNonEnglishLanguage } from "../lib/language-colors";
 import { AddressLink } from "./address-link";
 import { AddMenu } from "./add-menu";
 import type { EditorState } from "./editor";
@@ -61,7 +62,9 @@ export function LanguagesView({ directory, edit, addHost }: ManagementProps & { 
       </div>
       {languages.length ? <ul className="panel management-list">
         {languages.map((language) => <li key={language.id}>
-          <div><span className="chips"><LanguageBadge language={language} /></span></div>
+          <div>{isNonEnglishLanguage(language)
+            ? <span className="chips"><LanguageBadge language={language} /></span>
+            : language.name}</div>
           <button type="button" className="icon-button" aria-label={`Edit language ${language.name}`}
             onClick={() => edit({ resource: "languages", row: language })}><Pencil size={17} aria-hidden /></button>
         </li>)}

@@ -20,16 +20,32 @@ export function UnitLanguageBadges({ unit, languagesById }: UnitLanguageProps) {
   </>;
 }
 
-export function UnitFacts({ unit, languagesById }: UnitLanguageProps) {
+export function MeetingTimesStatus({ confirmedYear, year }: { confirmedYear?: number | null; year: number }) {
+  if (confirmedYear === year) return null;
+  return <span className="chip meeting-times-status">
+    {year} times unconfirmed
+  </span>;
+}
+
+export function SacramentTimeBadge({ unit }: { unit: Unit }) {
+  if (!unit.sacrament_meeting_time) return null;
+  return <span className="chip sacrament-time-badge">
+    Sacrament at {formatMeetingTime(unit.sacrament_meeting_time)}
+    {unit.sacrament_meeting_first != null && <>
+      {" "}<span className="sacrament-order" aria-hidden="true">{unit.sacrament_meeting_first ? "①" : "②"}</span>
+      <span className="visually-hidden">, {unit.sacrament_meeting_first ? "first meeting" : "second meeting"}</span>
+    </>}
+  </span>;
+}
+
+export function UnitFacts({ unit, languagesById, currentYear }: UnitLanguageProps & { currentYear: number }) {
   return <span className="chips">
     <UnitLanguageBadges unit={unit} languagesById={languagesById} />
     {unit.sacrament_meeting_first === false && unit.first_meeting_time && <span className="chip">
       First meeting at {formatMeetingTime(unit.first_meeting_time)}
     </span>}
-    {unit.sacrament_meeting_time && <span className="chip">Sacrament at {formatMeetingTime(unit.sacrament_meeting_time)}</span>}
-    {hasSacramentMeeting(unit.kind) && unit.sacrament_meeting_first != null && <span className="chip">
-      {unit.sacrament_meeting_first ? "Sacrament first" : "Sacrament after another meeting"}
-    </span>}
+    <SacramentTimeBadge unit={unit} />
+    {hasSacramentMeeting(unit.kind) && <MeetingTimesStatus confirmedYear={unit.meeting_times_confirmed_year} year={currentYear} />}
     {unit.council_meeting_time && <span className="chip">Council at {formatMeetingTime(unit.council_meeting_time)}</span>}
   </span>;
 }

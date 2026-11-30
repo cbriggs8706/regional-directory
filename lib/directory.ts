@@ -64,8 +64,10 @@ export type Unit = {
   sacrament_meeting_time: string | null;
   sacrament_meeting_first: boolean | null;
   first_meeting_time: string | null;
+  meeting_times_confirmed_year?: number | null;
   council_meeting_time: string | null;
   tfh_coordinating_council_time?: string | null;
+  tfh_coordinating_council_schedule?: string | null;
   stake_council_time?: string | null;
   notes: string | null;
 };

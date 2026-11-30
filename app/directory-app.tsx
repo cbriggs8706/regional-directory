@@ -5,11 +5,13 @@ import { RouteLink } from "./route-navigation";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  BookOpen, Building2, CalendarDays, ChevronDown, Copy, Ellipsis, FileText, Filter, House, Languages, LogOut, Mail, Pencil, Plus, Search, ShieldCheck, Tags, UserPlus, Users, X,
+  BookOpen, Building2, CalendarDays, ChevronDown, Copy, Ellipsis, FileText, Filter, House, Languages, LogOut, Mail, MapPin, Pencil, Plus, Search, ShieldCheck, Tags, UserPlus, Users, X,
 } from "lucide-react";
 import { sendEmail, signOut, type SendResult } from "./actions";
 import { Editor, Modal, type EditorState } from "./editor";
 import { UnitsView } from "./units-view";
+import type { InterfaithIndex } from "../lib/interfaith";
+import { InterfaithPageContent, type InterfaithPageData } from "./interfaith-page-content";
 import { BuildingsView, LanguagesView, type DirectoryManagementSection } from "./directory-management";
 import { OrganizationsView } from "./organizations-view";
 import { UnitPageContent } from "./unit-page-content";
@@ -19,6 +21,8 @@ import { DirectoryCalendar } from "./directory-calendar";
 import { CalendarAccessEditor } from "./calendar-access-editor";
 import { FamilyHistoryDashboard } from "./family-history-dashboard";
 import { ReportGenerator } from "./report-generator/report-generator";
+import { SacramentLocator } from "./sacrament-locator/sacrament-locator";
+import { InterfaithLocator } from "./interfaith-locator/interfaith-locator";
 import { PendingContent, SectionSkeleton } from "./pending-content";
 import { PersonCard } from "./person-card";
 import { AddMenu } from "./add-menu";
@@ -26,6 +30,7 @@ import type { FamilyHistoryLoad, UnitDetailLoad } from "./directory-page";
 import { focusTypeLabels, type FocusType } from "../lib/focus-people";
 import type { JournalReportData } from "../lib/journal-report";
 import type { OrganizationDetail, OrganizationDirectory } from "../lib/organizations";
+import type { visitClock } from "../lib/visits";
 import {
   isAdminDirectoryTab, normalizeEmail, unitLineage, unitNameWithType, unitPath,
   type Assignment, type Contact, type Directory, type Unit,
@@ -44,6 +49,8 @@ const sections = [
 ] as const;
 const moreLinks = [
   { id: "report-generator", label: "Report Generator", Icon: FileText },
+  { id: "sacrament-locator", label: "Sacrament Locator", Icon: MapPin },
+  { id: "interfaith-locator", label: "Interfaith Locator", Icon: MapPin },
 ] as const;
 const adminLinks = [
   { id: "organizations", label: "Organizations", Icon: Building2 },
@@ -137,19 +144,24 @@ function PeopleFilterMenu({ name, emptyLabel, heading, subtitle, Icon, count, on
   </details>;
 }
 
-export function DirectoryApp({ unitId, managementSection, directory, admin, email, userId, preview, mailReady, pending, familyHistory, currentMonth, unitData, journalReport, organizationsPage, organizationDirectory, organizationDetail }: {
+export function DirectoryApp({ unitId, managementSection, directory, admin, email, userId, preview, mailReady, pending, familyHistory, currentMonth, unitData, journalReport, sacramentClock, interfaithSchedule, organizationsPage, organizationDirectory, organizationDetail, interfaithIndex, interfaithPage }: {
   unitId?: string; managementSection?: DirectoryManagementSection;
+  interfaithIndex: InterfaithIndex | null; interfaithPage?: InterfaithPageData;
   organizationsPage?: boolean; organizationDirectory: OrganizationDirectory; organizationDetail: OrganizationDetail | null;
   directory: Directory; admin: boolean; email: string; userId: string; preview: boolean; mailReady: boolean; pending: Pending[];
   familyHistory: FamilyHistoryLoad | null;
   currentMonth: string;
   journalReport: { month: string; data: Promise<JournalReportData> } | null;
+  sacramentClock?: ReturnType<typeof visitClock>;
+  interfaithSchedule?: React.ComponentProps<typeof InterfaithLocator>;
   unitData: UnitDetailLoad | null;
 }) {
   const params = useSearchParams();
+  const currentYear = Number(currentMonth.slice(0, 4));
   const tabParam = params.get("tab");
   const requestedTab = tabParam === "visits" ? "calendar" : tabParam;
-  const standalone = journalReport ? "report-generator" : organizationsPage ? "organizations" : managementSection;
+  const standalone = journalReport ? "report-generator" : sacramentClock ? "sacrament-locator"
+    : interfaithSchedule ? "interfaith-locator" : organizationsPage ? "organizations" : managementSection;
   const tab = standalone ?? (unitId ? "units" : sections.find(({ id }) =>
     id === requestedTab && (admin || !isAdminDirectoryTab(id)))?.id ?? "dashboard");
   const browseUnitId = params.get("unit") ?? "";
@@ -564,18 +576,22 @@ export function DirectoryApp({ unitId, managementSection, directory, admin, emai
           }} />
         </section>}
 
-        {tab === "units" && (detailUnit && unitData
+        {tab === "units" && (interfaithPage
+          ? <InterfaithPageContent key={interfaithPage.unit.id} {...interfaithPage} preview={preview} addHost={addHost} />
+          : detailUnit && unitData
           ? <UnitPageContent key={detailUnit.id} unit={detailUnit} directory={directory} edit={setEditor} data={unitData}
               currentMonth={currentMonth} userId={userId} addHost={addHost} admin={admin} preview={preview}
-              organizationDirectory={organizationDirectory} />
+              organizationDirectory={organizationDirectory} interfaithIndex={interfaithIndex} />
           : <UnitsView key={browseUnitId} browseUnitId={browseUnitId} directory={directory} councilScope={!admin}
-              organizationDirectory={organizationDirectory} />)}
+              organizationDirectory={organizationDirectory} currentYear={currentYear} interfaithIndex={interfaithIndex} />)}
 
         {tab === "organizations" && <OrganizationsView key={organizationDetail?.organization.id ?? "list"}
           directory={directory} records={organizationDirectory} detail={organizationDetail} addHost={addHost} admin={admin} />}
         {tab === "buildings" && <BuildingsView directory={directory} edit={setEditor} addHost={addHost} />}
         {tab === "languages" && <LanguagesView directory={directory} edit={setEditor} addHost={addHost} />}
         {journalReport && <ReportGenerator key={journalReport.month} {...journalReport} />}
+        {sacramentClock && <SacramentLocator units={directory.units} buildings={directory.buildings} initialClock={sacramentClock} />}
+        {interfaithSchedule && <InterfaithLocator {...interfaithSchedule} />}
 
         {tab === "calendar" && <DirectoryCalendar key={preview ? email : userId} directory={directory} organizations={organizationDirectory.organizations}
           userId={userId} email={email} admin={admin} preview={preview} addHost={addHost} />}
@@ -658,7 +674,7 @@ export function DirectoryApp({ unitId, managementSection, directory, admin, emai
           </label>
         </div>
       </Modal>}
-      {editor && <Editor state={editor} directory={directory} admin={admin} close={() => setEditor(null)} />}
+      {editor && <Editor state={editor} directory={directory} admin={admin} currentYear={currentYear} close={() => setEditor(null)} />}
       {admin && calendarAccount && <CalendarAccessEditor key={calendarAccount} email={calendarAccount}
         accounts={directory.directory_access.map(({ email }) => email)} close={() => setCalendarAccount(null)}
         saved={() => { setCalendarAccount(null); setMessage("Calendar access updated."); }} />}

@@ -36,11 +36,13 @@ export type UnitDateEvent = {
   details: string;
 };
 
+const visitClockFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: visitTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 export function visitClock() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: visitTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts();
+  const parts = visitClockFormat.formatToParts();
   const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   return { today: `${fields.year}-${fields.month}-${fields.day}`, minute: Number(fields.hour) * 60 + Number(fields.minute) };
 }
