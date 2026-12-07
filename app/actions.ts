@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import { buildingPhotoMaxBytes, buildingPhotoTypes, callingLevels, childUnitEntry, hasSacramentMeeting, normalizeEmail, unitLabels, type Building, type Contact } from "../lib/directory";
 import { contactNameMatcher } from "../lib/contact-name-match";
+import { eventScheduleError, eventTimeFields } from "../lib/event-times";
 import { focusTypes } from "../lib/focus-people";
 import { languageColors } from "../lib/language-colors";
 import { createDirectoryClient, getViewer, previewCookie } from "../lib/supabase";
@@ -40,8 +41,7 @@ const contactDetails = z.object({ email: email.nullable(), phone }).partial()
   .refine((values) => values.email !== undefined || values.phone !== undefined);
 const uuid = z.uuid();
 const date = z.iso.date().nullable();
-const conferenceDates = { begins_on: z.iso.date(), ends_on: z.iso.date() };
-const validConferenceDates = ({ begins_on, ends_on }: { begins_on: string; ends_on: string }) => ends_on >= begins_on;
+const conferenceDates = { begins_on: z.iso.date(), ends_on: z.iso.date(), ...eventTimeFields };
 const meetingTime = z.iso.time({ precision: -1 }).nullable().optional();
 const assignmentDetails = { sustained_on: date, released_on: date, assignment_labels: z.array(z.string().trim().min(1)) };
 const buildingIds = z.array(uuid);
@@ -75,8 +75,8 @@ const schemas = {
     zip_code: z.string().trim().regex(/^\d{5}(-\d{4})?$/),
     agent_stake_id: uuid.nullable(),
   }),
-  stake_conferences: z.object({ stake_id: uuid, ...conferenceDates }).refine(validConferenceDates),
-  ward_conferences: z.object({ unit_id: uuid, ...conferenceDates }).refine(validConferenceDates),
+  stake_conferences: z.object({ stake_id: uuid, ...conferenceDates }),
+  ward_conferences: z.object({ unit_id: uuid, ...conferenceDates }),
   languages: z.object({ name, color: z.enum(languageColors) }),
   contacts: z.discriminatedUnion("focus_type", [
     contactDetails.extend({ focus_type: z.undefined().optional(), name, home_ward_id: homeWard }),
@@ -210,10 +210,15 @@ export async function saveRecord(resource: Resource, id: string | null, values: 
     return { error: "Choose an existing ward or branch for Home Ward." };
   }
   if (!parsed.success) return { error: resource === "stake_conferences" || resource === "ward_conferences"
-    ? "Enter both dates. The end date must be on or after the begin date."
+    ? "Check the conference dates and times."
     : resource === "contacts"
       ? "Check the names, ward or branch, email address, and Date Baptized. Use digits for the helper number and letters or digits for the PID."
       : "Check the required fields, dates, times, and email address." };
+
+  if ("begins_on" in parsed.data) {
+    const error = eventScheduleError(parsed.data.begins_on, parsed.data.ends_on, parsed.data);
+    if (error) return { error };
+  }
 
   if ("meeting_times_confirmed_year" in parsed.data && parsed.data.meeting_times_confirmed_year != null &&
     parsed.data.meeting_times_confirmed_year !== Number(todayInVisitZone().slice(0, 4))) {

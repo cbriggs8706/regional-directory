@@ -2,12 +2,13 @@
 
 import { z } from "zod";
 import { normalizeEmail, type WardConference } from "../lib/directory";
+import { eventScheduleError, eventTimeFields } from "../lib/event-times";
 import type { OrganizationEvent } from "../lib/organizations";
 import { getViewer } from "../lib/supabase";
 import { offsetDate, offsetMonth, type VisitEvent } from "../lib/visits";
 
 type Viewer = NonNullable<Awaited<ReturnType<typeof getViewer>>>;
-type CalendarEvent = Pick<OrganizationEvent, "id" | "title" | "event_date" | "end_date">;
+type CalendarEvent = Omit<OrganizationEvent, "organization_id" | "notes">;
 type SharedPersonalEvent = CalendarEvent & { owner_email: string };
 type EventTables = {
   ward_conferences: WardConference;
@@ -22,6 +23,7 @@ const calendarEventSchema = z.object({
   title: z.string().trim().min(1).max(150),
   event_date: eventDate,
   end_date: eventDate.nullable(),
+  ...eventTimeFields,
 });
 
 const privateEventsMigrationMessage = "Private events need the 202611260039_private_calendar_events.sql migration in Supabase.";
@@ -107,19 +109,26 @@ export async function loadCalendarEvents(from: string) {
 
 function parseCalendarEvent(input: unknown) {
   const parsed = calendarEventSchema.safeParse(input);
-  if (!parsed.success) return { error: "Check the event title and dates." };
+  if (!parsed.success) return { error: "Check the event title, dates, and times." };
   const { event_date, end_date } = parsed.data;
-  if (end_date && end_date < event_date) return { error: "End date must be on or after the start date." };
+  const error = eventScheduleError(event_date, end_date, parsed.data);
+  if (error) return { error };
   return { error: null, data: parsed.data };
 }
 
-export async function addCalendarEvent(input: unknown) {
+export async function saveCalendarEvent(input: unknown, id: string | null) {
   const viewer = await getViewer({ write: true });
   if (!viewer?.role) return { error: "You need approved directory access." };
+  if (id !== null) {
+    if (viewer.role !== "admin") return { error: "Only the directory administrator can edit global events." };
+    if (!z.uuid().safeParse(id).success) return { error: "Could not find this event." };
+  }
   const parsed = parseCalendarEvent(input);
   if (parsed.error !== null) return { error: parsed.error };
 
-  const { error } = await viewer.client.from("calendar_events").insert(parsed.data);
+  const table = viewer.client.from("calendar_events");
+  const query = id === null ? table.insert(parsed.data) : table.update(parsed.data).eq("id", id);
+  const { error } = await query.select("id").single();
   if (isMissingTable(error?.code)) {
     return { error: "Apply the calendar events migration in Supabase to add events." };
   }

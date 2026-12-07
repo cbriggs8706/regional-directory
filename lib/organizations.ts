@@ -1,4 +1,5 @@
 import type { Contact, Unit, UnitKind } from "./directory";
+import type { EventTimes } from "./event-times";
 import type { SocialLink } from "./social-links";
 import type { UnitJournalData } from "./unit-journal";
 
@@ -32,7 +33,7 @@ export type DirectoryOrganization = {
 
 export type OrganizationTitle = { id: string; organization_id: string; name: string; sort_order: number | null };
 export type OrganizationAssignment = { id: string; title_id: string; contact_id: string; active: boolean };
-export type OrganizationEvent = {
+export type OrganizationEvent = EventTimes & {
   id: string;
   organization_id: string;
   title: string;

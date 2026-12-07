@@ -4,9 +4,10 @@ import { RouteLink } from "./route-navigation";
 import { BookOpen, Building2, CalendarDays, ChevronDown, ChevronRight, Pencil, Plus, Tags, UserRound } from "lucide-react";
 import { useState } from "react";
 import { abbreviatedUnitName, compareCallingOrder, unitLineage, unitNameWithType, type Directory } from "../lib/directory";
+import { timedEventLabel } from "../lib/event-times";
 import { journalEntryDateLabel } from "../lib/journal-report";
 import { agentLabel, agentName, type DirectoryOrganization, type OrganizationDetail, type OrganizationDirectory, type OrganizationEvent } from "../lib/organizations";
-import { todayInVisitZone } from "../lib/visits";
+import { visitClock } from "../lib/visits";
 import { AddMenu } from "./add-menu";
 import { BuildingPageHeader } from "./building-page-header";
 import { ReorderList } from "./calling-groups";
@@ -201,22 +202,25 @@ function OrganizationAssignments({ organizationId, name, contacts, records, setE
 function OrganizationEvents({ events, loadError, edit }: {
   events: OrganizationEvent[]; loadError: string | null; edit: (event: OrganizationEvent) => void;
 }) {
-  const today = todayInVisitZone();
-  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date) || a.title.localeCompare(b.title));
+  const { today, minute } = visitClock();
+  const sorted = [...events].sort((a, b) => a.event_date.localeCompare(b.event_date) ||
+    (a.start_minute ?? -1) - (b.start_minute ?? -1) || a.title.localeCompare(b.title));
   const past = [];
   const upcoming = [];
   for (const event of sorted) {
-    if ((event.end_date ?? event.event_date) < today) past.push(event);
+    const endDate = event.end_date ?? event.event_date;
+    if (endDate < today || (endDate === today && event.end_minute != null && event.end_minute <= minute)) past.push(event);
     else upcoming.push(event);
   }
 
   function eventRow(event: OrganizationEvent) {
+    const schedule = timedEventLabel(event.event_date, event.end_date ?? event.event_date, event, journalEntryDateLabel);
     return <li key={event.id}>
       <CalendarDays size={18} aria-hidden />
       <div><strong>{event.title}</strong>
-        <span><time dateTime={event.event_date}>{journalEntryDateLabel(event.event_date)}</time>
+        <span>{schedule ?? <><time dateTime={event.event_date}>{journalEntryDateLabel(event.event_date)}</time>
           {event.end_date && event.end_date !== event.event_date &&
-            <>{" – "}<time dateTime={event.end_date}>{journalEntryDateLabel(event.end_date)}</time></>}</span>
+            <>{" – "}<time dateTime={event.end_date}>{journalEntryDateLabel(event.end_date)}</time></>}</>}</span>
         {event.notes && <p className="unit-notes">{event.notes}</p>}
       </div>
       <button type="button" className="icon-button" aria-label={`Edit ${event.title}`} onClick={() => edit(event)}>

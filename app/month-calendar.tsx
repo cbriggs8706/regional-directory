@@ -3,7 +3,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { unitNameWithType, type Unit } from "../lib/directory";
-import { formatVisitTime, offsetDate, offsetMonth, visitLabels, type VisitEvent } from "../lib/visits";
+import { eventTimeLabel } from "../lib/event-times";
+import { offsetDate, offsetMonth, visitLabels, type VisitEvent } from "../lib/visits";
 import { RouteLink } from "./route-navigation";
 
 const monthLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
@@ -31,7 +32,9 @@ export function calendarDays(month: string) {
 
 export function placeCalendarEvent(days: Map<string, CalendarEvent[]>, event: CalendarEvent, start: string, end: string) {
   for (const [day, events] of days) {
-    if (start <= day && day <= end) events.push(event);
+    if (start <= day && day <= end) {
+      events.push({ ...event, start: day === start ? event.start : null, end: day === end ? event.end : null });
+    }
   }
 }
 
@@ -82,10 +85,11 @@ export function MonthCalendar({ month, today, setMonth, byDay, children }: {
             {events.length > 0 && <ul>
               {sortedEvents.map(({ id, title, source, owner, color, href, open, start, end }) => {
                 const style = color ? { "--calendar-color": color } as CSSProperties : undefined;
+                const time = eventTimeLabel(start, end);
                 const content = <>
                   <strong>{title}</strong>
                   {source && <span>{source}</span>}
-                  {start != null && <span>{formatVisitTime(start)}{end != null && ` – ${formatVisitTime(end)}`}</span>}
+                  {time && <span>{time}</span>}
                   {owner && <span>{owner}</span>}
                 </>;
                 return <li key={id}>{href

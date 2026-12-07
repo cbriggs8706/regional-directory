@@ -357,6 +357,29 @@ summary::-webkit-details-marker { display: none; }
 .locator-unit:hover { color: var(--green); text-decoration: underline; }
 .locator-meeting-name { color: var(--muted); font-size: .9rem; }
 .locator-meeting .address-link { display: flex; margin-top: 3px; font-size: .85rem; }
+.locator-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 12px; margin-bottom: 16px; }
+.locator-filters label { display: grid; gap: 5px; min-width: 0; font-weight: 650; }
+.locator-filters select { min-height: 48px; font-weight: 400; }
+.sacrament-locator .locator-meeting { grid-template-columns: 4.75rem minmax(0, 1fr); gap: 8px 12px; padding-block: 12px; }
+.sacrament-locator .locator-meeting > time { align-self: start; padding-top: 15px; }
+.sacrament-locator .locator-meeting > div { display: contents; }
+.sacrament-locator .locator-unit-heading { display: grid; gap: 4px; }
+.sacrament-locator .locator-unit-heading .chip { justify-self: start; }
+.sacrament-locator :is(.locator-unit, .address-link) { display: flex; align-items: center; min-height: 48px; }
+.sacrament-locator .locator-unit { gap: 8px; padding-block: 8px; font-size: 1rem; }
+.sacrament-locator .address-link { gap: 8px; margin-top: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; font-size: .9rem; }
+.sacrament-locator .address-link:hover { background: var(--mint); text-decoration: underline; }
+.sacrament-locator .locator-meeting .address-link { grid-column: 1 / -1; }
+.locator-map-panel { display: grid; gap: 12px; padding: clamp(12px, 3vw, 20px); margin-bottom: 16px; }
+.locator-map-panel h2 { font-size: 1.2rem; }
+.locator-map { position: relative; isolation: isolate; overflow: hidden; height: clamp(260px, 48vw, 420px); border-radius: 10px; background: var(--mint); }
+.locator-map-tile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.locator-map-pin { position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 3px; min-width: 44px; height: 44px; padding: 0 9px; transform: translate(-50%, -50%); border: 2px solid white; border-radius: 24px; background: var(--green); color: white; box-shadow: 0 1px 5px #162c2760; font-weight: 750; }
+.locator-map-pin:is(:hover, [aria-pressed="true"], :focus-visible) { z-index: 2; background: var(--dark-green); }
+.locator-map-attribution { position: absolute; z-index: 3; right: 0; bottom: 0; padding: 4px 6px; background: #fffffff2; color: var(--dark-green); font-size: .75rem; }
+.locator-map-selection { display: grid; gap: 10px; }
+.locator-map-selection li { border-top: 1px solid var(--line); }
+.locator-map-message { display: grid; gap: 8px; justify-items: start; }
 .unit-page-switch { position: relative; display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-bottom: 1px solid var(--line); }
 .unit-page-switch button { border: 0; background: transparent; }
 .unit-page-switch :is(a, button) { flex: 0 0 auto; display: grid; align-items: center; min-height: 46px; padding: 0 clamp(10px, 2vw, 16px); border-bottom: 4px solid transparent; color: var(--muted); font-size: .9rem; font-weight: 650; white-space: nowrap; text-decoration: none; }
@@ -523,6 +546,7 @@ legend { font-weight: 700; padding: 0 0 7px; }
 }
 
 .visit-time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.calendar-event-date-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); align-items: end; gap: 10px; }
 .visit-meeting-times { background: var(--canvas); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; font-size: .88rem; }
 .visit-meeting-times ul { display: grid; gap: 5px; margin-top: 6px; }
 .visit-meeting-times li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

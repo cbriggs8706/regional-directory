@@ -1,4 +1,5 @@
 import type { FocusType } from "./focus-people";
+import type { EventTimes } from "./event-times";
 import type { LanguageColor } from "./language-colors";
 
 export const unitLabels = {
@@ -76,7 +77,7 @@ export function unitFacebookUrls(unit?: Unit): string[] {
   return unit?.facebook_urls ?? (unit?.facebook_url ? [unit.facebook_url] : []);
 }
 
-export type Conference = { id: string; begins_on: string; ends_on: string };
+export type Conference = EventTimes & { id: string; begins_on: string; ends_on: string };
 export type StakeConference = Conference & { stake_id: string };
 export type WardConference = Conference & { unit_id: string };
 export type Building = {

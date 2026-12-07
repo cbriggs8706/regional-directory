@@ -10,22 +10,21 @@ export type LocatorMeeting = {
   confirmedYear?: number | null;
 };
 
-type ScheduledMeeting = LocatorMeeting & { city: string; state?: string; date: string };
-type CitySchedule = { key: string; city: string; state: string; dates: Map<string, LocatorMeeting[]> };
-
 export function nextWeeklyMeetingDate(day: number, start: number, { today, minute }: ReturnType<typeof visitClock>) {
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
   const daysAhead = (day - weekday + 7) % 7;
   return offsetDate(today, daysAhead === 0 && start < minute ? 7 : daysAhead);
 }
 
-export function groupLocatorMeetings(entries: ScheduledMeeting[]) {
+export function groupLocatorMeetings<Meeting extends LocatorMeeting>(entries: (Meeting & { city: string; state?: string; date: string })[]) {
+  type MeetingDetails = Omit<Meeting, "city" | "state" | "date">;
+  type CitySchedule = { key: string; city: string; state: string; dates: Map<string, MeetingDetails[]> };
   const cities = new Map<string, CitySchedule>();
   for (const { city: rawCity, state: rawState, date, ...meeting } of entries) {
     const city = rawCity.trim();
     const state = city ? rawState?.trim().toUpperCase() ?? "" : "";
     const key = `${city.toLowerCase()}|${state}`;
-    const group = cities.get(key) ?? { key, city, state, dates: new Map<string, LocatorMeeting[]>() };
+    const group = cities.get(key) ?? { key, city, state, dates: new Map<string, MeetingDetails[]>() };
     const meetings = group.dates.get(date) ?? [];
     meetings.push(meeting);
     group.dates.set(date, meetings);

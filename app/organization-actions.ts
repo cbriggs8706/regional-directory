@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { eventScheduleError, eventTimeFields } from "../lib/event-times";
 import { getViewer } from "../lib/supabase";
 import { agentKinds } from "../lib/organizations";
 import { socialChannels } from "../lib/social-links";
@@ -35,9 +36,7 @@ const mutationSchema = z.discriminatedUnion("resource", [
   z.object({ resource: z.literal("organization_assignments"), organizationId: id, values: assignmentValues }),
   z.object({ resource: z.literal("assignment_status"), organizationId: id, id, titleId: id, active: z.boolean() }),
   z.object({ resource: z.literal("organization_events"), id: id.optional(), organizationId: id, values: z.object({
-    title: name, event_date: eventDate, end_date: eventDate.nullable(), notes,
-  }).refine(({ event_date, end_date }) => end_date === null || end_date >= event_date, {
-    path: ["end_date"], error: "End date must be on or after the start date.",
+    title: name, event_date: eventDate, end_date: eventDate.nullable(), notes, ...eventTimeFields,
   }) }),
 ]);
 
@@ -70,15 +69,18 @@ export async function saveOrganizationRecord(input: unknown) {
       return { error: "Choose a person or check the new person’s name and contact information." };
     }
     if (resource === "organization_events") {
-      const dateOrderError = parsed.error.issues.find((issue) =>
-        issue.code === "custom" && issue.path.join(".") === "values.end_date" &&
-        issue.message === "End date must be on or after the start date.");
-      return { error: dateOrderError?.message ?? "Check the event title, dates, and notes." };
+      return { error: "Check the event title, dates, times, and notes." };
     }
     return { error: "Check the required fields and website." };
   }
   const record = parsed.data;
   const { client } = viewer;
+
+  if (record.resource === "organization_events") {
+    const { event_date, end_date } = record.values;
+    const error = eventScheduleError(event_date, end_date, record.values);
+    if (error) return { error };
+  }
 
   if (record.resource === "assignment_status" || (record.resource === "organization_assignments" && "contact_id" in record.values)) {
     const titleId = record.resource === "organization_assignments" ? record.values.title_id : record.titleId;

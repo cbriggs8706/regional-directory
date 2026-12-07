@@ -1,5 +1,7 @@
 "use client";
 
+import { readEventTimes } from "../lib/event-times";
+import { EventTimeFields } from "./event-time-fields";
 import { useRef, useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { useRouteNavigation } from "./route-navigation";
@@ -137,6 +139,7 @@ export function OrganizationEditor({ state, directory, close }: {
             input = { resource, id: state.row?.id, organizationId: state.organizationId, values: {
               title: form.get("title"), event_date: form.get("event_date"), notes: form.get("notes"),
               end_date: form.get("end_date") || null,
+              ...readEventTimes(form),
             } };
             break;
         }
@@ -210,6 +213,7 @@ export function OrganizationEditor({ state, directory, close }: {
           <label>End date <span className="optional">optional</span>
             <input name="end_date" type="date" min="0001-01-01" max="9999-12-31" defaultValue={event?.end_date ?? ""} />
           </label>
+          <EventTimeFields event={event} disabled={busy} />
           <label>Notes <span className="optional">optional</span>
             <textarea name="notes" rows={4} maxLength={journalNotesMaxLength} defaultValue={event?.notes ?? ""} />
           </label>

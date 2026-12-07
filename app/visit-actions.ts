@@ -2,6 +2,8 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import type { Conference } from "../lib/directory";
+import { eventTimeLabel } from "../lib/event-times";
 import { getViewer } from "../lib/supabase";
 import { formatVisitTime, offsetDate, visitLabels, type UnitDateEvent, type VisitEvent, type VisitKind } from "../lib/visits";
 
@@ -9,6 +11,13 @@ const uuid = z.uuid();
 const date = z.iso.date();
 const accessError = "You need approved directory access.";
 const visitNotes = z.string().trim().max(4000).nullable().optional();
+
+function conferenceDetails(conference: Conference, day: string) {
+  return eventTimeLabel(
+    day === conference.begins_on ? conference.start_minute : null,
+    day === conference.ends_on ? conference.end_minute : null,
+  ) ?? "All day";
+}
 
 export async function loadUnitDateEvents(unitIds: string[], day: string): Promise<{ events: UnitDateEvent[]; error: string | null }> {
   const viewer = await getViewer();
@@ -24,16 +33,16 @@ export async function loadUnitDateEvents(unitIds: string[], day: string): Promis
   else visitQuery.or(`event_date.eq.${day},and(event_date.eq.${offsetDate(day, -1)},end_minute.gt.1440)`);
 
   const [stakes, wards, visits] = await Promise.all([
-    viewer.client.from("stake_conferences").select("id,stake_id")
+    viewer.client.from("stake_conferences").select("*")
       .in("stake_id", unitIds).lte("begins_on", day).gte("ends_on", day).order("id"),
-    viewer.client.from("ward_conferences").select("id,unit_id")
+    viewer.client.from("ward_conferences").select("*")
       .in("unit_id", unitIds).lte("begins_on", day).gte("ends_on", day).order("id"),
     visitQuery,
   ]);
   return {
     events: [
-      ...(stakes.data ?? []).map((row) => ({ id: row.id, unitId: row.stake_id, title: "Stake Conference", details: "All day" })),
-      ...(wards.data ?? []).map((row) => ({ id: row.id, unitId: row.unit_id, title: "Conference", details: "All day" })),
+      ...(stakes.data ?? []).map((row) => ({ id: row.id, unitId: row.stake_id, title: "Stake Conference", details: conferenceDetails(row, day) })),
+      ...(wards.data ?? []).map((row) => ({ id: row.id, unitId: row.unit_id, title: "Conference", details: conferenceDetails(row, day) })),
       ...(visits.data ?? []).map((row) => ({
         id: row.id,
         unitId: row.unit_id,
@@ -45,21 +54,6 @@ export async function loadUnitDateEvents(unitIds: string[], day: string): Promis
     ],
     error: stakes.error || wards.error || visits.error ? "Some existing events could not be loaded." : null,
   };
-}
-
-export async function scheduleVisit(unitId: string, day: string, notes?: string | null) {
-  const viewer = await getViewer({ write: true });
-  if (!viewer?.role) return { error: accessError, added: 0 };
-  if (!uuid.safeParse(unitId).success || !date.safeParse(day).success) {
-    return { error: "Choose a unit and a valid date.", added: 0 };
-  }
-  const parsedNotes = visitNotes.safeParse(notes);
-  if (!parsedNotes.success) return { error: "Visit notes must be 4,000 characters or fewer.", added: 0 };
-  const { data, error } = await viewer.client.rpc("schedule_unit_visit", {
-    visit_unit: unitId, visit_date: day, ...(parsedNotes.data ? { visit_notes: parsedNotes.data } : {}),
-  });
-  if (!error && Number(data) > 0) revalidatePath(`/units/${unitId.toLowerCase()}`);
-  return { error: error ? "Could not schedule the unit’s meetings." : null, added: error ? 0 : Number(data) };
 }
 
 const visitSchema = z.object({

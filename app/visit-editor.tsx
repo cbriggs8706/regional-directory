@@ -5,7 +5,7 @@ import { formatBuildingAddress, hasSacramentMeeting, unitLineage, unitNameWithTy
 import { tfhCouncilLabel, tfhCouncilSchedule } from "../lib/tfh-council-schedule";
 import { AddressLink } from "./address-link";
 import { formatVisitTime, minuteToTime, timeToMinute, visitLabels, type VisitEvent, type VisitKind } from "../lib/visits";
-import { deleteVisit, loadUnitDateEvents, saveVisit, scheduleVisit } from "./visit-actions";
+import { deleteVisit, loadUnitDateEvents, saveVisit } from "./visit-actions";
 import { Modal } from "./editor";
 
 export type VisitEditorEntry = { unit?: Unit; day: string; event?: VisitEvent; minute?: number };
@@ -40,11 +40,6 @@ function VisitUnitOptions({ units }: { units: Map<string, Unit> }) {
       </option>)}
     </optgroup>)}
   </>;
-}
-
-export function scheduledMessage(added: number) {
-  return added ? `Added ${added} ${added === 1 ? "meeting" : "meetings"} to your calendar.`
-    : "Those saved meetings are already on your calendar, or the unit has no saved meeting times.";
 }
 
 function ExistingUnitEvents({ day, scope, editingId }: { day: string; scope: Unit[]; editingId?: string }) {
@@ -84,19 +79,15 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
   const { event, unit } = entry;
   const isDrive = !unit && !unitPicker;
   const councilLabel = unit?.kind === "branch" ? "Branch Council" : "Ward Council";
-  const automaticMeetings = [
-    { label: "Sacrament meeting", time: unit?.sacrament_meeting_time },
-    { label: councilLabel, time: unit?.council_meeting_time },
-  ].filter(({ time }) => Boolean(time));
   const stake = unit?.kind === "stake" ? unit : parentUnit?.kind === "stake" ? parentUnit : undefined;
   const councilSchedule = tfhCouncilSchedule(unit);
   const meetingTimes = [
-    ...automaticMeetings,
+    { label: "Sacrament meeting", time: unit?.sacrament_meeting_time },
+    { label: councilLabel, time: unit?.council_meeting_time },
     { label: "First meeting", time: unit?.first_meeting_time },
     { label: stake && stake !== unit ? `${unitNameWithType(stake)} Council` : "Stake Council", time: stake?.stake_council_time },
   ].flatMap(({ label, time }) => time ? [{ label, time: timeToMinute(time) }] : [])
     .sort((a, b) => a.time - b.time);
-  const [useMeetings, setUseMeetings] = useState(!event && automaticMeetings.length > 0);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
@@ -113,12 +104,6 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
     setBusy(true);
     setError("");
     try {
-      if (useMeetings && unit) {
-        const response = await scheduleVisit(unit.id, day, notes);
-        if (response.error) setError(response.error);
-        else done(day, scheduledMessage(response.added));
-        return;
-      }
       const response = await saveVisit({
         id: event?.id ?? null, unit_id: unit?.id ?? null, event_date: day,
         kind: isDrive ? "drive" : event?.kind ?? String(data.get("kind")) as VisitKind,
@@ -153,11 +138,8 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
   return <Modal title={event ? visitLabels[event.kind] : isDrive ? "Add driving time" : "Schedule a visit"} close={() => { if (!busy) close(); }}>
     <form className="modal-body stack" onSubmit={submit}>
       {unitPicker ? <label>Unit
-        <select value={unit?.id ?? ""} required disabled={busy} onChange={(e) => {
-          const selected = unitPicker.units.get(e.target.value);
-          unitPicker.select(selected);
-          setUseMeetings(Boolean(selected?.sacrament_meeting_time || selected?.council_meeting_time));
-        }}>
+        <select value={unit?.id ?? ""} required disabled={busy}
+          onChange={(event) => unitPicker.select(unitPicker.units.get(event.target.value))}>
           <option value="">Select a unit</option>
           <VisitUnitOptions units={unitPicker.units} />
         </select>
@@ -182,13 +164,7 @@ export function VisitEditor({ entry, editable, building, parentUnit, eventScope,
           </li>}
         </ul>
       </section>}
-      {!event && automaticMeetings.length > 0 && <label className="check">
-        <input type="checkbox" checked={useMeetings} disabled={busy} onChange={(e) => setUseMeetings(e.target.checked)} />
-        <span>Use saved times for {automaticMeetings.map(({ label }) => label).join(" and ")}
-          <span className="optional"> ({automaticMeetings.length > 1 ? "1 hour each" : "1 hour"})</span>
-        </span>
-      </label>}
-      {!useMeetings && (unit || isDrive) && <>
+      {(unit || isDrive) && <>
         {!event && !isDrive && <label>Event type<select name="kind" defaultValue="visit">
           {Object.entries(visitLabels).filter(([value]) => value !== "drive").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>}

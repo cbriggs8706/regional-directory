@@ -1,5 +1,6 @@
 import { CalendarDays, Clock3, Pencil } from "lucide-react";
 import { unitLabels, type Conference, type Unit } from "../lib/directory";
+import { timedEventLabel } from "../lib/event-times";
 import { formatVisitTime, offsetDate, visitLabels, type UnitVisitData, type VisitEvent } from "../lib/visits";
 import type { EditorState } from "./editor";
 
@@ -36,13 +37,15 @@ export function UnitEvents({ unit, stake, conferences, wardConferences, visits, 
     ...visits.events.map((visit): UnitEvent => ({ type: "visit", visit })),
   ];
   events.sort((a, b) => eventDay(a).localeCompare(eventDay(b)) ||
-    (a.type === "visit" ? a.visit.start_minute : -1) - (b.type === "visit" ? b.visit.start_minute : -1));
+    (a.type === "visit" ? a.visit.start_minute : a.conference.start_minute ?? -1) -
+    (b.type === "visit" ? b.visit.start_minute : b.conference.start_minute ?? -1));
   const upcoming = [];
   const past = [];
   let lastVisit: VisitEvent | undefined;
   for (const event of events) {
     const ended = event.type === "visit" ? visitEnded(event.visit, visits.today, visits.minute)
-      : event.conference.ends_on < visits.today;
+      : event.conference.ends_on < visits.today || (event.conference.ends_on === visits.today &&
+        event.conference.end_minute != null && event.conference.end_minute <= visits.minute);
     if (ended) {
       past.push(event);
       if (event.type === "visit") lastVisit = event.visit;
@@ -73,11 +76,12 @@ export function UnitEvents({ unit, stake, conferences, wardConferences, visits, 
 
     const { conference, unit: conferenceUnit, canEdit } = event;
     const label = `${unitLabels[conferenceUnit.kind]} Conference`;
-    const dateRange = dates.formatRange(new Date(conference.begins_on), new Date(conference.ends_on));
+    const schedule = timedEventLabel(conference.begins_on, conference.ends_on, conference, (day) => dates.format(new Date(day)))
+      ?? dates.formatRange(new Date(conference.begins_on), new Date(conference.ends_on));
     return <li key={`conference-${conference.id}`}>
       <CalendarDays size={18} aria-hidden />
-      <div><strong>{label}</strong><span>{dateRange}</span></div>
-      {canEdit && <button type="button" className="icon-button" aria-label={`Edit ${label.toLowerCase()} on ${dateRange}`}
+      <div><strong>{label}</strong><span>{schedule}</span></div>
+      {canEdit && <button type="button" className="icon-button" aria-label={`Edit ${label.toLowerCase()} on ${schedule}`}
         onClick={() => edit({
           resource: conferenceUnit.kind === "stake" ? "stake_conferences" : "ward_conferences",
           unit: conferenceUnit, row: conference,

@@ -9,13 +9,13 @@ import { AddMenu } from "./add-menu";
 import { CalendarEventEditor } from "./calendar-event-editor";
 import { calendarDays, MonthCalendar, placeCalendarEvent, placeCalendarVisit } from "./month-calendar";
 import { SectionSkeleton } from "./pending-content";
-import { addCalendarEvent, deletePrivateCalendarEvent, loadCalendarEvents, savePrivateCalendarEvent } from "./shared-calendar-actions";
+import { deletePrivateCalendarEvent, loadCalendarEvents, saveCalendarEvent, savePrivateCalendarEvent } from "./shared-calendar-actions";
 import { VisitEditor, type VisitEditorEntry } from "./visit-editor";
 
 type CalendarData = Awaited<ReturnType<typeof loadCalendarEvents>>;
 type PersonalEvent = CalendarData["personalEvents"][number];
 type CalendarEditor =
-  | { kind: "global" }
+  | { kind: "global"; event?: CalendarData["globalEvents"][number] }
   | { kind: "personal"; event?: PersonalEvent }
   | { kind: "visit"; entry: VisitEditorEntry };
 
@@ -51,6 +51,7 @@ export function DirectoryCalendar({ directory, organizations, userId, email, adm
   const visitUnit = editor?.kind === "visit" ? editor.entry.unit : undefined;
   const eventScope = useMemo(() => visitUnit && unitLineage(visitUnit, units), [visitUnit, units]);
   const privateEvent = editor?.kind === "personal" ? editor.event : undefined;
+  const globalEvent = editor?.kind === "global" ? editor.event : undefined;
 
   useEffect(() => {
     let active = true;
@@ -67,30 +68,36 @@ export function DirectoryCalendar({ directory, organizations, userId, email, adm
     ...directory.stake_conferences.map((row) => ({ ...row, unitId: row.stake_id })),
     ...(data?.wardConferences ?? []).map((row) => ({ ...row, unitId: row.unit_id })),
   ];
-  for (const { id, unitId, begins_on, ends_on } of conferences) {
+  for (const { id, unitId, begins_on, ends_on, start_minute, end_minute } of conferences) {
     const unit = units.get(unitId);
     if (!unit || begins_on >= until || ends_on < month) continue;
     placeCalendarEvent(days, {
       id: `conference-${id}`, title: `${unitLabels[unit.kind]} Conference`,
       source: unitNameWithType(unit), href: `/units/${unitId}?section=overview`,
+      start: start_minute, end: end_minute,
     }, begins_on, ends_on);
   }
 
-  for (const { id, organization_id, title, event_date, end_date } of data?.organizationEvents ?? []) {
+  for (const { id, organization_id, title, event_date, end_date, start_minute, end_minute } of data?.organizationEvents ?? []) {
     placeCalendarEvent(days, {
       id: `organization-${id}`, title,
       source: organizationsById.get(organization_id)?.name ?? "Organization",
       href: `/organizations/${organization_id}`,
+      start: start_minute, end: end_minute,
     }, event_date, end_date ?? event_date);
   }
 
-  for (const { id, title, event_date, end_date } of data?.globalEvents ?? []) {
-    placeCalendarEvent(days, { id: `global-${id}`, title }, event_date, end_date ?? event_date);
+  for (const event of data?.globalEvents ?? []) {
+    placeCalendarEvent(days, {
+      id: `global-${event.id}`, title: event.title, start: event.start_minute, end: event.end_minute,
+      open: admin && !preview ? () => setEditor({ kind: "global", event }) : undefined,
+    }, event.event_date, event.end_date ?? event.event_date);
   }
 
   for (const event of data?.personalEvents ?? []) {
     placeCalendarEvent(days, {
       id: `personal-${event.id}`, title: event.title, color: myColor,
+      start: event.start_minute, end: event.end_minute,
       open: () => setEditor({ kind: "personal", event }),
     }, event.event_date, event.end_date ?? event.event_date);
   }
@@ -100,6 +107,7 @@ export function DirectoryCalendar({ directory, organizations, userId, email, adm
     if (!color || !selectedUsers.has(event.owner_email)) continue;
     placeCalendarEvent(days, {
       id: `personal-${event.id}`, title: event.title, color, owner: event.owner_email,
+      start: event.start_minute, end: event.end_minute,
     }, event.event_date, event.end_date ?? event.event_date);
   }
 
@@ -181,8 +189,10 @@ export function DirectoryCalendar({ directory, organizations, userId, email, adm
         if (wasRemoved) removed(message);
         else saved(day, message);
       }} />}
-    {editor?.kind === "global" && <CalendarEventEditor title="Add Global Event" defaultDate={defaultDate}
-      saveEvent={addCalendarEvent} close={() => setEditor(null)} saved={(day) => saved(day, "Global event added.")} />}
+    {editor?.kind === "global" && <CalendarEventEditor title={globalEvent ? "Edit Global Event" : "Add Global Event"}
+      defaultDate={defaultDate} event={globalEvent}
+      saveEvent={(values) => saveCalendarEvent(values, globalEvent?.id ?? null)} close={() => setEditor(null)}
+      saved={(day) => saved(day, globalEvent ? "Global event updated." : "Global event added.")} />}
     {editor?.kind === "personal" && <CalendarEventEditor title={privateEvent ? "Edit Personal Event" : "Add Personal Event"}
       description="People with access to your calendar can see this event."
       defaultDate={defaultDate} event={privateEvent}

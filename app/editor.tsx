@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent,
 import { saveCouncilAccess } from "./access-actions";
 import { Plus, X } from "lucide-react";
 import { focusTypes, focusTypeLabels, type FocusType } from "../lib/focus-people";
+import { readEventTimes } from "../lib/event-times";
 import { addCallingHolder, addChildUnits, deleteRecord, saveBuilding, saveRecord, saveSchedulerAssignment, type Resource } from "./actions";
 import {
   formatBuildingAddress, groupBuildingsByCity, unitNameWithType,
@@ -15,6 +16,7 @@ import { languageColor, languageColors, type LanguageColor } from "../lib/langua
 import { standardCallingGroups, type StandardCalling } from "../lib/standard-callings";
 import { BuildingField, BuildingFields, prepareBuildingPhoto } from "./building-fields";
 import { ContactMatchWarning, useContactMatchCheck } from "./contact-match-warning";
+import { EventTimeFields } from "./event-time-fields";
 import { Modal } from "./modal";
 
 export { Modal } from "./modal";
@@ -349,6 +351,7 @@ export function Editor({ state, directory, admin, currentYear, close }: {
         values = {
           [state.resource === "stake_conferences" ? "stake_id" : "unit_id"]: state.unit.id,
           begins_on: value("begins_on"), ends_on: value("ends_on"),
+          ...readEventTimes(data),
         };
         break;
       case "languages": values = { name: value("name"), color: badgeColor }; break;
@@ -556,6 +559,7 @@ export function Editor({ state, directory, admin, currentYear, close }: {
             <label>End date
               <input type="date" name="ends_on" defaultValue={conference.row?.ends_on} min={conferenceStart || undefined} required />
             </label>
+            <EventTimeFields event={conference.row} disabled={busy} />
           </>}
           {state.resource === "languages" && <>
             <label>Language name
