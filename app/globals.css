@@ -841,3 +841,8 @@ button.shared-calendar-event { width: 100%; border-block: 0; border-inline-end: 
 .interfaith-calling > .button { justify-self: start; }
 .interfaith-vacancy { border: 1px dashed var(--line); border-radius: 7px; padding: 8px; }
 details.interfaith-card[open] > summary { margin-bottom: 8px; }
+
+.get-involved-entry-section { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--border, #d7dfda); border-radius: 10px; }
+.get-involved-entry-section legend { padding: 0 4px; font-weight: 700; }
+.get-involved-month-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 10px; }
+.get-involved-month-grid input { min-width: 0; width: 100%; }

@@ -120,5 +120,5 @@ export async function saveGetInvolvedReport(input: unknown) {
   if (error) return { error: "Could not save the Get Involved report. Try again." };
 
   revalidatePath("/units/[id]", "page");
-  return { error: null };
+  return { error: null, revision: edited.revision };
 }

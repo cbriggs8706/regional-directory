@@ -23,22 +23,19 @@ export function SubmitterHistoryEntry({ wards, unitNames, initialUnit, initialMo
   const year = Number(yearText);
   const validYear = Number.isInteger(year) && year >= 1900 && year <= 9999;
   const years = validYear ? (year === 1900 ? [year] : [year - 1, year]) : [];
-  const rows = monthNames.map((label, index) => ({
-    label,
-    cells: years.map((displayYear) => {
-      const month = reportPeriod(displayYear, index);
-      return { month, report: reports.get(`${unit}/${month}`) };
-    }),
+  const rows = years.flatMap(displayYear => monthNames.map((name, index) => {
+    const month = reportPeriod(displayYear, index);
+    return { month, label: `${name} ${displayYear}`, report: reports.get(`${unit}/${month}`) };
   }));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const months = rows.flatMap(({ cells }) => cells.flatMap(({ month, report }) => {
+    const months = rows.flatMap(({ month, report }) => {
       const raw = String(form.get(month) ?? "").trim();
       const submitters = Number(raw);
       return raw && submitters !== report?.submitters ? [{ month, submitters, revision: report?.revision ?? null }] : [];
-    }));
+    });
     if (!months.length) {
       setError("Enter or change at least one monthly count.");
       return;
@@ -80,13 +77,13 @@ export function SubmitterHistoryEntry({ wards, unitNames, initialUnit, initialMo
           {unit && validYear && <>
             <p className="field-help">Copy the year-to-date counts from the graph. Blank cells skip that month. Enter 0 if the graph shows zero.</p>
             <table className="report-table report-entry-table submitter-history-table" key={`${unit}/${year}`}>
-              <thead><tr><th scope="col">Month</th>{years.map((displayYear) => <th key={displayYear} scope="col">YTD {displayYear}</th>)}</tr></thead>
-              <tbody>{rows.map(({ label, cells }) => <tr key={label}>
+              <thead><tr><th scope="col">Month</th><th scope="col">YTD submitters</th></tr></thead>
+              <tbody>{rows.map(({ month, label, report }) => <tr key={month}>
                 <th scope="row">{label}</th>
-                {cells.map(({ month, report }) => <td key={month}>
-                  <input name={month} aria-label={`${label} ${month.slice(0, 4)} submitters`} type="number"
+                <td>
+                  <input name={month} aria-label={`${label} submitters`} type="number"
                     min="0" max="2147483647" step="1" defaultValue={report?.submitters ?? ""} />
-                </td>)}
+                </td>
               </tr>)}</tbody>
             </table>
           </>}

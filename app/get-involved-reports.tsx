@@ -200,40 +200,63 @@ export function GetInvolvedReports({ unit, wards, data, currentMonth, comparison
         {charts.map(({ metric, series }) => <GetInvolvedChart key={metric.key} metric={metric} months={months} series={series} comparing={comparing} />)}
       </div>}
     </>}
-    {entryDialog.open && !data.loadError && wards.length > 0 && <GetInvolvedEntry wards={wards} reports={data.reports} initialMonth={end} close={entryDialog.close}
-      saved={(month) => {
+    {entryDialog.open && !data.loadError && wards.length > 0 && <GetInvolvedEntry wards={wards} reports={data.reports} currentMonth={currentMonth} initialMonth={end < currentMonth ? end : currentMonth} close={entryDialog.close}
+      saved={(changed) => {
+        const month = changed.at(-1);
         entryDialog.close();
-        if (!comparing && (selectedYear || serial(month) < first)) setSelectedYear(month.slice(0, 4));
-        setStatus(`Saved Get Involved counts for ${formatReportMonth(month)}.`);
+        if (month && !comparing && (selectedYear || serial(month) < first)) setSelectedYear(month.slice(0, 4));
+        setStatus(changed.length ? `Saved Get Involved counts for ${changed.length === 1 ? formatReportMonth(month!) : changed.length + " months"}.` : "No counts changed.");
       }} />}
   </section>;
 }
 
-function GetInvolvedEntry({ wards, reports, initialMonth, close, saved }: {
-  wards: Unit[]; reports: GetInvolvedReport[]; initialMonth: string; close: () => void; saved: (month: string) => void;
+function GetInvolvedEntry({ wards, reports, initialMonth, currentMonth, close, saved }: {
+  wards: Unit[]; reports: GetInvolvedReport[]; initialMonth: string; currentMonth: string; close: () => void; saved: (months: string[]) => void;
 }) {
   const [unit, setUnit] = useState(wards.length === 1 ? wards[0].id : "");
   const [month, setMonth] = useState(initialMonth);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const ready = unit && reportMonthPattern.test(month);
-  const existing = reports.find((report) => report.unit_id === unit && report.report_month === `${month}-01`);
+  const [baseline] = useState(() => new Map(reports.map(report => [`${report.unit_id}/${report.report_month.slice(0, 7)}`, report])));
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const ready = unit && reportMonthPattern.test(month) && month <= currentMonth;
+  const months: string[] = [];
+  if (ready) {
+    let year = Number(month.slice(0, 4));
+    let index = Number(month.slice(5)) - 1;
+    while (reportPeriod(year, index) <= currentMonth) {
+      months.push(reportPeriod(year, index));
+      if (++index === 12) { index = 0; year++; }
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const values = Object.fromEntries(getInvolvedMetrics.map(({ key }) => {
-      const value = form.get(key);
-      return [key, typeof value === "string" && value.trim() ? Number(value) : null];
-    }));
+    const changed: string[] = [];
+    let activeMonth = month;
     setBusy(true);
     setError("");
     try {
-      const result = await saveGetInvolvedReport({ unit_id: unit, month, revision: existing?.revision ?? null, values });
-      if (result.error) setError(result.error);
-      else saved(month);
-    } catch {
-      setError("Could not save the Get Involved report. Try again.");
+      for (const period of months) {
+        activeMonth = period;
+        const id = `${unit}/${period}`;
+        const existing = baseline.get(id);
+        const values = {} as Record<GetInvolvedMetric, number | null>;
+        for (const { key } of getInvolvedMetrics) {
+          const raw = form.get(`${id}/${key}`);
+          values[key] = raw ? Number(raw) : null;
+        }
+        if (getInvolvedMetrics.every(({ key }) => values[key] === (existing?.[key] ?? null))) continue;
+        const result = await saveGetInvolvedReport({ unit_id: unit, month: period, revision: existing?.revision ?? null, values });
+        if (!result.revision) throw new Error(result.error ?? "Could not save counts.");
+        baseline.set(id, { ...values, unit_id: unit, report_month: period + "-01", revision: result.revision });
+        changed.push(period);
+      }
+      saved(changed);
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : "Try again.";
+      setError(`${changed.length ? changed.length + " month(s) saved. " : ""}${formatReportMonth(activeMonth)}: ${detail}`);
     } finally {
       setBusy(false);
     }
@@ -248,14 +271,24 @@ function GetInvolvedEntry({ wards, reports, initialMonth, close, saved }: {
               <option value="">Select a ward or branch</option>
               {wards.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select></label>}
-          <label>Report month<input type="month" required min="1900-01" max="9999-12" value={month}
+          <label>Start month<input type="month" required min="1900-01" max={currentMonth} value={month}
             onChange={(event) => { setMonth(event.target.value); setError(""); }} /></label>
         </div>
-        {ready && <div className="stack" key={`${unit}/${month}/${existing?.revision ?? ""}`}>
-          <p className="field-help">Enter counts for this month. Leave unavailable values blank and enter 0 for a reported zero.</p>
-          {getInvolvedMetrics.map(({ key, title, label }) => <label key={key}>{title}<small>{label}</small>
-            <input type="number" min="0" max="2147483647" step="1" name={key} defaultValue={existing?.[key] ?? ""} />
-          </label>)}
+        {ready && <div className="stack">
+          <p className="field-help">Leave unavailable counts blank. Enter 0 for a reported zero.</p>
+          {getInvolvedMetrics.map(({ key, title, label }) => <fieldset key={key} className="get-involved-entry-section">
+            <legend>{title}</legend>
+            <p className="field-help">{label}</p>
+            <div className="get-involved-month-grid">{months.map(period => {
+              const id = `${unit}/${period}`;
+              const name = `${id}/${key}`;
+              return <label key={name}>{formatReportMonth(period)}
+                <input type="number" inputMode="numeric" min="0" max="2147483647" step="1" name={name}
+                  value={drafts[name] ?? baseline.get(id)?.[key] ?? ""}
+                  onChange={event => setDrafts({ ...drafts, [name]: event.target.value })} />
+              </label>;
+            })}</div>
+          </fieldset>)}
         </div>}
       </fieldset>
       {error && <p className="notice error" role="alert">{error}</p>}
